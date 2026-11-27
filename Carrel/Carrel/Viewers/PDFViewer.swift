@@ -161,7 +161,6 @@ private struct PDFReader: View {
                     .toggleStyle(.button)
                     .help("Contents")
                     .accessibilityLabel("Contents")
-                    .disabled(viewer.outline.isEmpty)
                 Spacer()
                 if viewer.showFind {
                     TextField("Find in document", text: $viewer.query)
@@ -188,9 +187,16 @@ private struct PDFReader: View {
             Divider()
             HStack(spacing: 0) {
                 if viewer.showContents {
-                    List(viewer.outline, children: \.children) { entry in
-                        Button(entry.outline.label ?? "Untitled") { viewer.go(to: entry.outline) }
-                            .buttonStyle(.plain)
+                    Group {
+                        // slides and exports often carry no outline; pages still help
+                        if viewer.outline.isEmpty {
+                            Thumbnails(view: viewer.view)
+                        } else {
+                            List(viewer.outline, children: \.children) { entry in
+                                Button(entry.outline.label ?? "Untitled") { viewer.go(to: entry.outline) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
                     }
                     .frame(width: 200)
                     Divider()
@@ -207,4 +213,18 @@ private struct PDFReader: View {
         .onChange(of: viewer.findRequests) { searching = true }
         .onAppear { if viewer.showFind { searching = true } }
     }
+}
+
+private struct Thumbnails: NSViewRepresentable {
+    let view: PDFView
+
+    func makeNSView(context: Context) -> PDFThumbnailView {
+        let thumbnails = PDFThumbnailView()
+        thumbnails.pdfView = view
+        thumbnails.thumbnailSize = CGSize(width: 120, height: 150)
+        thumbnails.unregisterAllDraggedTypes()
+        return thumbnails
+    }
+
+    func updateNSView(_ thumbnails: PDFThumbnailView, context: Context) {}
 }
