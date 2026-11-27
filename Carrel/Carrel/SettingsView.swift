@@ -6,9 +6,11 @@
 //  Created by Saad on 27/11/26.
 //
 
+import KeyboardShortcuts
 import SwiftUI
 
 struct SettingsView: View {
+    let model: AppModel
     @AppStorage(NoteColor.defaultKey) private var noteColor = ""
 
     var body: some View {
@@ -18,8 +20,15 @@ struct SettingsView: View {
                 Divider()
                 ForEach(NoteColor.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
             }
+
+            KeyboardShortcuts.Recorder("Quick Note shortcut:", name: .quickNote)
+            LabeledContent("Notes folder:") {
+                Text(model.notesRoot?.lastPathComponent ?? "Not chosen")
+                    .help(model.notesRoot?.path ?? "")
+                Button("Choose…") { model.chooseNotesFolder() }
+            }
         }
         .padding(20)
-        .frame(width: 320)
+        .frame(width: 400)
     }
 }

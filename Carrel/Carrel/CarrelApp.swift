@@ -7,6 +7,7 @@
 //
 
 import CarrelServices
+import KeyboardShortcuts
 import SwiftUI
 
 @main
@@ -19,12 +20,18 @@ struct CarrelApp: App {
                 .frame(minWidth: 640, minHeight: 420)
         }
         .commands { AppCommands(model: delegate.model) }
-        Settings { SettingsView() }
+        Settings { SettingsView(model: delegate.model) }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
+    private lazy var quickNote = QuickNote(model: model)
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let quickNote = quickNote
+        KeyboardShortcuts.onKeyDown(for: .quickNote) { quickNote.toggle() }
+    }
 
     func application(_ application: NSApplication, open urls: [URL]) {
         model.open(urls)
