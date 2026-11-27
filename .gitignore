@@ -1,0 +1,21 @@
+# llm context and memory
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+MEMORY.md
+GEMINI.md
+.claude/
+.cursor/
+.cursorrules
+.aider*
+.windsurfrules
+.github/copilot-instructions.md
+
+# macos and xcode
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.xcuserstate
