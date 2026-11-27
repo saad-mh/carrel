@@ -55,11 +55,7 @@ final class DocxViewer: DocumentViewer {
 
     private func show(_ body: String, missing: [String: Int]) {
         reader.show(body: body, scrollingTo: state.y)
-        let total = missing.values.reduce(0, +)
-        if total > 0 {
-            let kinds = missing.sorted { $0.key < $1.key }.map { "\($0.key.lowercased()) (\($0.value))" }
-            self.missing = "\(total) \(total == 1 ? "item" : "items") not shown: \(kinds.joined(separator: ", "))"
-        }
+        self.missing = leftOut(missing)
         isLoading = false
     }
 
@@ -96,34 +92,18 @@ final class DocxViewer: DocumentViewer {
 
 private struct DocxView: View {
     @Bindable var viewer: DocxViewer
-    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
             if viewer.isFinding {
-                findBar
-                Divider()
+                FindBar(query: $viewer.query, notFound: viewer.notFound,
+                        search: { viewer.search(backwards: $0) }, close: { viewer.isFinding = false })
             }
             if let missing = viewer.missing {
-                HStack {
-                    Text(missing).fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    OpenExternallyButton(url: viewer.url)
-                }
-                .font(.callout)
-                .padding(8)
-                .background(Color.yellow.opacity(0.2))
-                Divider()
+                LeftOutBanner(text: missing, url: viewer.url)
             }
             if let problem = viewer.problem {
-                VStack(spacing: 12) {
-                    Text(problem)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.secondary)
-                    OpenExternallyButton(url: viewer.url)
-                }
-                .padding()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadProblem(message: problem, url: viewer.url)
             } else if viewer.isLoading {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -131,28 +111,5 @@ private struct DocxView: View {
                 Hosted(view: viewer.reader.view)
             }
         }
-    }
-
-    private var findBar: some View {
-        HStack(spacing: 6) {
-            TextField("Find", text: $viewer.query)
-                .textFieldStyle(.roundedBorder)
-                .focused($typing)
-                .onSubmit {
-                    viewer.search()
-                    typing = true
-                }
-                .onExitCommand { viewer.isFinding = false }
-            if viewer.notFound {
-                Text("Not found").foregroundStyle(.secondary)
-            }
-            Button { viewer.search(backwards: true) } label: { Image(systemName: "chevron.left") }
-                .accessibilityLabel("Find Previous")
-            Button { viewer.search() } label: { Image(systemName: "chevron.right") }
-                .accessibilityLabel("Find Next")
-            Button("Done") { viewer.isFinding = false }
-        }
-        .padding(6)
-        .onAppear { typing = true }
     }
 }
