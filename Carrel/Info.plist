@@ -2,6 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- fill these in to turn on "report a problem" and updates; see scripts/release.sh -->
+	<key>CarrelRepository</key>
+	<string></string>
+	<key>SUFeedURL</key>
+	<string></string>
+	<key>SUPublicEDKey</key>
+	<string></string>
+	<!-- sparkle installs through a helper, as the app is sandboxed -->
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
 	<!-- web tabs follow old http links, as a browser would -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

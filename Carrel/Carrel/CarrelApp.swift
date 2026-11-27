@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let quickNote = quickNote
+        _ = Updates.updater // starts the schedule, if the user allowed one
         KeyboardShortcuts.onKeyDown(for: .quickNote) { quickNote.toggle() }
         // first launch only, and never over files already open
         let shown = "playgroundShown"

@@ -7,6 +7,7 @@
 //
 
 import CarrelServices
+import Sparkle
 import SwiftUI
 import WebKit
 
@@ -14,10 +15,18 @@ struct AppCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
-        CommandGroup(replacing: .appInfo) { AboutButton() }
+        CommandGroup(replacing: .appInfo) {
+            AboutButton()
+            if let updates = Updates.updater {
+                Button("Check for Updates…") { updates.checkForUpdates(nil) }
+            }
+        }
         SidebarCommands()
         CommandGroup(replacing: .help) {
             Button("Carrel Playground") { model.openPlayground() }
+            if let url = Updates.problemURL {
+                Button("Report a Problem…") { NSWorkspace.shared.open(url) }
+            }
         }
         CommandGroup(replacing: .newItem) {
             Button("New Note") { model.newNote() }

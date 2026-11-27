@@ -8,6 +8,7 @@
 
 import AVFoundation
 import KeyboardShortcuts
+import Sparkle
 import SwiftUI
 
 struct SettingsView: View {
@@ -45,6 +46,13 @@ struct SettingsView: View {
             }
             Section("Web") {
                 Toggle("Block ads and trackers in new web tabs", isOn: $blocking)
+            }
+            if let updater = Updates.updater?.updater {
+                Section("Updates") {
+                    Toggle("Check for updates automatically", isOn: Binding(
+                        get: { updater.automaticallyChecksForUpdates },
+                        set: { updater.automaticallyChecksForUpdates = $0 }))
+                }
             }
         }
         .formStyle(.grouped)
