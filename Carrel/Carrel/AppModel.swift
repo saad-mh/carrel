@@ -8,6 +8,14 @@ final class AppModel {
     private(set) var layout: Layout
     private(set) var recents = NSDocumentController.shared.recentDocumentURLs
 
+    /// pdfs with unsaved annotations, by path.
+    var unsaved: [String: PDFFile] = [:]
+    /// bumped to rebuild viewers after their file is replaced.
+    private(set) var reloads: [String: Int] = [:]
+
+    @ObservationIgnored let pdfs = NSMapTable<NSString, PDFFile>.strongToWeakObjects()
+    @ObservationIgnored let pdfStore: PDFStore
+
     /// viewers on screen, by tab. only they hold a loaded document.
     @ObservationIgnored var live: [UUID: DocumentViewer] = [:]
     @ObservationIgnored private var urls: [UUID: URL] = [:]
@@ -15,9 +23,10 @@ final class AppModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private let store: SessionStore
 
-    init(store: SessionStore = SessionStore(
-        url: URL.applicationSupportDirectory.appending(path: "Carrel/session.json"))) {
+    init(directory: URL = URL.applicationSupportDirectory.appending(path: "Carrel")) {
+        let store = SessionStore(url: directory.appending(path: "session.json"))
         self.store = store
+        pdfStore = PDFStore(directory: directory)
         let restored = store.load()
         layout = restored ?? Layout()
         saved = restored
@@ -74,10 +83,23 @@ final class AppModel {
         if panel.runModal() == .OK { open(panel.urls) }
     }
 
+    /// asks first when this is the last tab on a file with unsaved changes.
+    func close(_ id: UUID) {
+        guard let tab = layout.tab(id) else { return }
+        if let file = unsavedFile(at: tab.path) {
+            if let other = layout.panes.flatMap(\.tabs).first(where: { $0.id != id && $0.path == tab.path }) {
+                _ = url(for: other) // the file stays open there, so keep access to it
+            } else if !confirmDiscarding([file]) {
+                return
+            }
+        }
+        change { $0.close(id) }
+    }
+
     func closeFocused() {
         let pane = layout.focusedPane
         if let tab = pane.active {
-            change { $0.close(tab) }
+            close(tab)
         } else if layout.panes.count > 1 {
             change { $0.removePane(pane.id) }
         } else {
@@ -106,9 +128,22 @@ final class AppModel {
                               bookmarkDataIsStale: &stale),
            url.startAccessingSecurityScopedResource() {
             urls[tab.id] = url
+            // the file moved: everything else matches tabs by path
+            if url.path != tab.path { layout.relocate(tab.id, to: url.path) }
             return url
         }
         return URL(fileURLWithPath: tab.path)
+    }
+
+    /// a replaced file is a new file on disk, so its bookmarks are made afresh.
+    func refreshBookmarks(_ url: URL) {
+        guard let bookmark = try? url.bookmarkData(options: .withSecurityScope) else { return }
+        change { $0.setBookmark(bookmark, forPath: url.path) }
+    }
+
+    func reload(_ url: URL) {
+        change { _ in }
+        reloads[url.path, default: 0] += 1
     }
 
     private func noteRecent(_ url: URL) {

@@ -234,6 +234,23 @@ public struct Layout: Codable, Equatable, Sendable {
         }
     }
 
+    public mutating func relocate(_ tab: UUID, to path: String) {
+        guard let pane = pane(containing: tab) else { return }
+        update(pane.id) { pane in
+            if let index = pane.tabs.firstIndex(where: { $0.id == tab }) { pane.tabs[index].path = path }
+        }
+    }
+
+    public mutating func setBookmark(_ bookmark: Data, forPath path: String) {
+        for pane in panes {
+            update(pane.id) { pane in
+                for index in pane.tabs.indices where pane.tabs[index].path == path {
+                    pane.tabs[index].bookmark = bookmark
+                }
+            }
+        }
+    }
+
     public mutating func activate(_ tab: UUID) {
         guard let pane = pane(containing: tab) else { return }
         update(pane.id) { $0.active = tab }

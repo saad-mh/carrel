@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.open(urls)
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        model.confirmDiscarding(Array(model.unsaved.values)) ? .terminateNow : .terminateCancel
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -38,7 +38,7 @@ struct ViewerHost: View {
             if let viewer { viewer.body } else { Color.clear }
         }
         .onAppear {
-            let current = viewer ?? Self.make(model.url(for: tab), state: tab.view)
+            let current = viewer ?? Self.make(model.url(for: tab), state: tab.view, model: model)
             viewer = current
             model.live[tab.id] = current
         }
@@ -48,13 +48,13 @@ struct ViewerHost: View {
         }
     }
 
-    private static func make(_ url: URL, state: ViewState) -> DocumentViewer {
+    private static func make(_ url: URL, state: ViewState, model: AppModel) -> DocumentViewer {
         guard FileManager.default.isReadableFile(atPath: url.path) else {
             return Notice("This file can't be read. It may have been moved or deleted.", url: nil, state: state)
         }
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
         if type.conforms(to: .pdf) {
-            return PDFViewer(url: url, state: state)
+            return model.pdf(url).map { PDFViewer(file: $0, state: state) }
                 ?? Notice("This PDF could not be opened.", url: url, state: state)
         }
         if type.conforms(to: .image) {

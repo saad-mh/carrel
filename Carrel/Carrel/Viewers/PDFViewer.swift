@@ -12,14 +12,18 @@ final class PDFViewer: DocumentViewer {
         var children: [Entry]?
     }
 
-    @ObservationIgnored fileprivate let view = PDFView()
-    @ObservationIgnored private let document: PDFDocument
+    @ObservationIgnored let view: AnnotatingPDFView
+    @ObservationIgnored let file: PDFFile
+    @ObservationIgnored private var document: PDFDocument { file.document }
     /// the saved place, until the view has a size and can go there.
     @ObservationIgnored private var pending: ViewState?
     @ObservationIgnored private let settle = Settle()
     @ObservationIgnored private var observers: Set<AnyCancellable> = []
     @ObservationIgnored fileprivate lazy var outline = Self.entries(document.outlineRoot) ?? []
 
+    fileprivate var tool: Tool? {
+        didSet { view.tool = tool }
+    }
     fileprivate var showContents = false
     fileprivate var showFind = false
     fileprivate var query = ""
@@ -27,12 +31,13 @@ final class PDFViewer: DocumentViewer {
     fileprivate var current = 0
     fileprivate var findRequests = 0
 
-    init?(url: URL, state: ViewState) {
-        guard let document = PDFDocument(url: url) else { return nil }
-        self.document = document
+    init(file: PDFFile, state: ViewState) {
+        self.file = file
+        view = AnnotatingPDFView(file: file)
         pending = state
-        view.document = document
         view.autoScales = true
+        view.onTool = { [weak self] in self?.tool = $0 }
+        let document = file.document
 
         let center = NotificationCenter.default
         center.publisher(for: .PDFDocumentDidFindMatch, object: document)
@@ -103,6 +108,8 @@ final class PDFViewer: DocumentViewer {
     }
 
     private func found(_ match: PDFSelection) {
+        // another pane on the same document may be the one searching
+        guard !query.isEmpty, match.string?.localizedCaseInsensitiveContains(query) == true else { return }
         match.color = .systemYellow
         matches.append(match)
         if matches.count == 1 { reveal(0) }
@@ -161,6 +168,15 @@ private struct PDFReader: View {
                     .toggleStyle(.button)
                     .help("Contents")
                     .accessibilityLabel("Contents")
+                Divider().frame(height: 14)
+                Group {
+                    button("highlighter", "Highlight") { viewer.view.mark(.highlight) }
+                    button("underline", "Underline") { viewer.view.mark(.underline) }
+                    button("strikethrough", "Strikethrough") { viewer.view.mark(.strikethrough) }
+                    tool("note.text", "Add Note", .note)
+                    tool("pencil.tip", "Draw", .pen)
+                }
+                .disabled(!viewer.file.canAnnotate)
                 Spacer()
                 if viewer.showFind {
                     TextField("Find in document", text: $viewer.query)
@@ -212,6 +228,21 @@ private struct PDFReader: View {
         .onChange(of: viewer.query) { viewer.search() }
         .onChange(of: viewer.findRequests) { searching = true }
         .onAppear { if viewer.showFind { searching = true } }
+    }
+
+    private func button(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .help(title)
+            .accessibilityLabel(title)
+    }
+
+    private func tool(_ symbol: String, _ title: String, _ tool: Tool) -> some View {
+        Toggle(isOn: Binding(get: { viewer.tool == tool }, set: { viewer.tool = $0 ? tool : nil })) {
+            Image(systemName: symbol)
+        }
+        .toggleStyle(.button)
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
 

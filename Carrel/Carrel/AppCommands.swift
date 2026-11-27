@@ -19,6 +19,14 @@ struct AppCommands: Commands {
             }
         }
         CommandGroup(replacing: .saveItem) {
+            Button("Save") { if let file = pdf?.file { model.save(file) } }
+                .keyboardShortcut("s")
+            Button("Save a Copy…") { if let file = pdf?.file { model.saveCopy(file) } }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+            Button("Revert to Original…") { if let file = pdf?.file { model.revert(file) } }
+            Button("Show Original in Finder") { if let file = pdf?.file { model.showOriginal(file) } }
+            Button("Delete Original Backup…") { if let file = pdf?.file { model.deleteOriginal(file) } }
+            Divider()
             Button("Close Tab") { model.closeFocused() }
                 .keyboardShortcut("w")
         }
@@ -37,6 +45,19 @@ struct AppCommands: Commands {
                 .keyboardShortcut("9")
             Divider()
         }
+        CommandMenu("Annotate") {
+            Button("Highlight") { pdf?.view.mark(.highlight) }
+                .keyboardShortcut("h", modifiers: [.command, .control])
+            Button("Underline") { pdf?.view.mark(.underline) }
+                .keyboardShortcut("u", modifiers: [.command, .control])
+            Button("Strikethrough") { pdf?.view.mark(.strikethrough) }
+                .keyboardShortcut("t", modifiers: [.command, .control])
+            Divider()
+            Button("Add Note") { arm(.note) }
+                .keyboardShortcut("n", modifiers: [.command, .control])
+            Button("Draw") { arm(.pen) }
+                .keyboardShortcut("p", modifiers: [.command, .control])
+        }
         CommandMenu("Layout") {
             Button("Split Pane") {
                 model.change { $0.split($0.focused, edge: .right) }
@@ -53,6 +74,13 @@ struct AppCommands: Commands {
                 Button(preset.rawValue) { model.change { $0.apply(preset) } }
             }
         }
+    }
+
+    private var pdf: PDFViewer? { model.focusedViewer as? PDFViewer }
+
+    private func arm(_ tool: Tool) {
+        guard let view = pdf?.view, view.file.canAnnotate else { return }
+        view.tool = view.tool == tool ? nil : tool
     }
 }
 

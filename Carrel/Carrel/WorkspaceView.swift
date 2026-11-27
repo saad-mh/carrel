@@ -37,6 +37,10 @@ final class SplitTreeController: NSViewController {
 
     override func viewDidAppear() {
         super.viewDidAppear()
+        // closing the window quits; ask about unsaved changes while the window is still there
+        let close = view.window?.standardWindowButton(.closeButton)
+        close?.target = NSApp
+        close?.action = #selector(NSApplication.terminate(_:))
         // appkit document views swallow clicks, so watch for them here to track focus
         monitor = monitor ?? NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             if let self, event.window == self.view.window {

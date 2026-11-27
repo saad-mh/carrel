@@ -38,7 +38,8 @@ struct PaneView: View {
     @ViewBuilder private func content(_ pane: Pane) -> some View {
         if let tab = pane.activeTab {
             // one live viewer per pane; the id swaps it when the tab changes
-            ViewerHost(model: model, tab: tab).id(tab.id)
+            ViewerHost(model: model, tab: tab)
+                .id("\(tab.id) \(model.reloads[tab.path, default: 0])")
         } else {
             VStack(spacing: 12) {
                 Text("Drop a file here")
@@ -69,10 +70,13 @@ private struct TabBar: View {
                 ForEach(pane.tabs) { tab in
                     let name = URL(fileURLWithPath: tab.path).lastPathComponent
                     HStack(spacing: 4) {
-                        Button(name) { model.change { $0.activate(tab.id) } }
+                        Button(model.unsavedFile(at: tab.path) == nil ? name : "• \(name)") {
+                            model.change { $0.activate(tab.id) }
+                        }
+                            .accessibilityValue(model.unsavedFile(at: tab.path) == nil ? "" : "Unsaved changes")
                             .accessibilityAddTraits(tab.id == pane.active ? .isSelected : [])
                         Button {
-                            model.change { $0.close(tab.id) }
+                            model.close(tab.id)
                         } label: {
                             Image(systemName: "xmark").font(.caption2)
                         }
