@@ -11,6 +11,15 @@ import PDFKit
 nonisolated extension PDFAnnotation {
     private static let minimizedKey = PDFAnnotationKey(rawValue: "/CarrelMinimized")
 
+    private static let shadeKey = PDFAnnotationKey(rawValue: "/CarrelShade")
+    static let shadeAlpha = 0.4
+
+    /// a freehand highlighter stroke. pdfkit reads its colour back as solid, so it is marked.
+    var isShade: Bool {
+        get { value(forAnnotationKey: Self.shadeKey) as? Bool ?? false }
+        set { setValue(newValue, forAnnotationKey: Self.shadeKey) }
+    }
+
     /// kept in the pdf, so the choice follows the file.
     var isMinimized: Bool {
         get { value(forAnnotationKey: Self.minimizedKey) as? Bool ?? false }

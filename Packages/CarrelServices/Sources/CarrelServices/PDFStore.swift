@@ -25,10 +25,12 @@ public struct Mark: Codable, Equatable, Sendable {
     public var author: String?
     /// a note whose text shows only on hover
     public var minimized: Bool?
+    /// a see-through highlighter stroke
+    public var shade: Bool?
 
     public init(page: Int, type: String, bounds: [Double], color: [Double], quads: [Double] = [],
                 strokes: [[Double]] = [], lineWidth: Double = 1, text: String? = nil, author: String? = nil,
-                minimized: Bool? = nil) {
+                minimized: Bool? = nil, shade: Bool? = nil) {
         self.page = page
         self.type = type
         self.bounds = bounds
@@ -39,6 +41,7 @@ public struct Mark: Codable, Equatable, Sendable {
         self.text = text
         self.author = author
         self.minimized = minimized
+        self.shade = shade
     }
 }
 

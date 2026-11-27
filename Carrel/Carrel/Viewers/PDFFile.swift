@@ -165,12 +165,13 @@ final class PDFFile {
         let color = annotation.color.usingColorSpace(.sRGB) ?? .yellow
         return Mark(
             page: ref.page, type: ref.type, bounds: ref.bounds,
-            color: [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent],
+            color: [color.redComponent, color.greenComponent, color.blueComponent,
+                    annotation.isShade ? PDFAnnotation.shadeAlpha : color.alphaComponent],
             quads: (annotation.quadrilateralPoints ?? []).flatMap { [$0.pointValue.x, $0.pointValue.y] },
             strokes: (annotation.paths ?? []).map { Self.points($0) },
             lineWidth: Double(annotation.border?.lineWidth ?? 1),
             text: annotation.contents, author: annotation.userName,
-            minimized: annotation.isMinimized ? true : nil)
+            minimized: annotation.isMinimized ? true : nil, shade: annotation.isShade ? true : nil)
     }
 
     static func annotation(_ mark: Mark) -> PDFAnnotation? {
@@ -193,6 +194,7 @@ final class PDFFile {
         annotation.contents = mark.text
         if let author = mark.author { annotation.userName = author }
         if mark.minimized == true { annotation.isMinimized = true }
+        if mark.shade == true { annotation.isShade = true }
         return annotation
     }
 

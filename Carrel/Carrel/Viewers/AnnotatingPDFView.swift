@@ -16,6 +16,7 @@ enum Tool { case highlight, note, pen }
 /// a `PDFView` that creates, edits and deletes annotations.
 final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
     private static let inkWidth = 2.0
+    private static let shadeWidth = 12.0
 
     let file: PDFFile
     var tool: Tool? {
@@ -131,14 +132,18 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
         edit(note, on: page)
     }
 
+    /// a pen line, or with the highlighter picked up, a see-through shade.
     private func ink(_ points: [NSPoint]) -> PDFAnnotation {
-        let width = Self.inkWidth
+        let shade = tool == .highlight
+        let width = shade ? Self.shadeWidth : Self.inkWidth
         let box = NSBezierPath()
         box.move(to: points[0])
         points.dropFirst().forEach(box.line)
         let bounds = box.bounds.insetBy(dx: -width, dy: -width)
         let annotation = PDFAnnotation(bounds: bounds, forType: .ink, withProperties: nil)
-        annotation.color = .systemRed
+        annotation.color = shade
+            ? NSColor.systemYellow.withAlphaComponent(PDFAnnotation.shadeAlpha) : .systemRed
+        if shade { annotation.isShade = true }
         let border = PDFBorder()
         border.lineWidth = width
         annotation.border = border
@@ -256,7 +261,11 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
         if tool != nil { window?.makeFirstResponder(documentView) }
         if tool == .highlight, let (start, page) = location(event) {
             clearSelection()
-            if isText(start, on: page) { textDrag = (page, start) }
+            if isText(start, on: page) {
+                textDrag = (page, start)
+            } else {
+                stroke = (page, [start], nil)
+            }
         } else if tool == .pen, let (start, page) = location(event) {
             stroke = (page, [start], nil)
         } else if tool == .note, let (start, page) = location(event) {
@@ -299,7 +308,7 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
         self.stroke = nil
         if let preview = stroke.preview {
             stroke.page.removeAnnotation(preview)
-            file.apply(adding: [(ink(stroke.points), stroke.page)], name: "Drawing")
+            file.apply(adding: [(ink(stroke.points), stroke.page)], name: tool == .highlight ? "Highlighter" : "Drawing")
         }
     }
 
