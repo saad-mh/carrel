@@ -9,16 +9,12 @@
 import Foundation
 
 struct DocxParser {
-    private struct Relation {
-        let type: String, target: String, external: Bool
-    }
-
     private let package: OfficePackage
     /// relations of the part being read, which notes have their own set of.
-    private var relations: [String: Relation] = [:]
+    private var relations: [String: OfficePackage.Relation] = [:]
     private var styles: [String: XMLNode] = [:]
     private var numbering = Numbering()
-    private var notePools: [String: (notes: [String: XMLNode], relations: [String: Relation])] = [:]
+    private var notePools: [String: (notes: [String: XMLNode], relations: [String: OfficePackage.Relation])] = [:]
     private var result = Docx()
     private var inNote = false
     /// images repeat cheaply in a document but not in the page built from it.
@@ -29,11 +25,11 @@ struct DocxParser {
     }
 
     mutating func document() throws -> Docx {
-        let root = try relationships(of: "")
+        let root = try package.relationships(of: "")
         let main = root.values.first { $0.type == "officeDocument" }?.target ?? "word/document.xml"
         guard let body = try tree(main)?.child("body") else { throw OfficeError.notOffice }
 
-        relations = try relationships(of: main)
+        relations = try package.relationships(of: main)
         for relation in relations.values where !relation.external {
             switch relation.type {
             case "styles":
@@ -48,7 +44,7 @@ struct DocxParser {
                 for note in try tree(relation.target)?.all(kind) ?? [] {
                     if let id = note["id"] { notes[id] = note }
                 }
-                notePools[kind] = (notes, try relationships(of: relation.target))
+                notePools[kind] = (notes, try package.relationships(of: relation.target))
             default:
                 break
             }
@@ -61,27 +57,6 @@ struct DocxParser {
 
     private func tree(_ name: String) throws -> XMLNode? {
         try package.part(name).map(XMLNode.parse)
-    }
-
-    private func relationships(of part: String) throws -> [String: Relation] {
-        var folder = part.split(separator: "/").map(String.init)
-        let file = folder.popLast() ?? ""
-        let path = (folder + ["_rels", file + ".rels"]).joined(separator: "/")
-        var found: [String: Relation] = [:]
-        for node in try tree(path)?.children ?? [] {
-            guard let id = node["Id"], let target = node["Target"] else { continue }
-            let external = node["TargetMode"] == "External"
-            // targets are relative to the part, and only ever name an entry in the zip
-            var names = target.hasPrefix("/") ? [] : folder
-            if !external {
-                for name in target.split(separator: "/") {
-                    if name == ".." { _ = names.popLast() } else if name != "." { names.append(String(name)) }
-                }
-            }
-            found[id] = Relation(type: String(node["Type"]?.split(separator: "/").last ?? ""),
-                                 target: external ? target : names.joined(separator: "/"), external: external)
-        }
-        return found
     }
 
     // MARK: - blocks

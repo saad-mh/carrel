@@ -14,7 +14,7 @@ public enum OfficeError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .notOffice: "This is not a file Carrel can read. Old formats such as .doc are not supported."
+        case .notOffice: "This is not a file Carrel can read. Old formats such as .doc and .xls are not supported."
         case .encrypted: "This file is password protected, which Carrel does not support."
         case .tooLarge: "This file is too large to open."
         case .damaged: "This file is damaged."
@@ -110,5 +110,32 @@ final class OfficePackage {
         default:
             throw OfficeError.damaged
         }
+    }
+}
+
+extension OfficePackage {
+    struct Relation {
+        let type: String, target: String, external: Bool
+    }
+
+    func relationships(of part: String) throws -> [String: Relation] {
+        var folder = part.split(separator: "/").map(String.init)
+        let file = folder.popLast() ?? ""
+        let path = (folder + ["_rels", file + ".rels"]).joined(separator: "/")
+        var found: [String: Relation] = [:]
+        for node in try self.part(path).map(XMLNode.parse)?.children ?? [] {
+            guard let id = node["Id"], let target = node["Target"] else { continue }
+            let external = node["TargetMode"] == "External"
+            // targets are relative to the part, and only ever name an entry in the zip
+            var names = target.hasPrefix("/") ? [] : folder
+            if !external {
+                for name in target.split(separator: "/") {
+                    if name == ".." { _ = names.popLast() } else if name != "." { names.append(String(name)) }
+                }
+            }
+            found[id] = Relation(type: String(node["Type"]?.split(separator: "/").last ?? ""),
+                                 target: external ? target : names.joined(separator: "/"), external: external)
+        }
+        return found
     }
 }

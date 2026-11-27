@@ -34,34 +34,53 @@ final class XMLNode {
         return nil
     }
 
-    /// shortcut: the whole part is held as a tree. fine for documents; sheets will need streaming.
+    /// the whole part as a tree. anything as long as a sheet is streamed instead.
     static func parse(_ data: Data) throws -> XMLNode {
         let builder = Builder()
-        let parser = XMLParser(data: data)
-        parser.delegate = builder
-        parser.shouldProcessNamespaces = true
-        parser.shouldResolveExternalEntities = false
-        guard parser.parse(), let root = builder.root else { throw builder.failure ?? .damaged }
+        try builder.read(data)
+        guard let root = builder.root else { throw OfficeError.damaged }
         return root
     }
 }
 
-private final class Builder: NSObject, XMLParserDelegate {
-    var root: XMLNode?
-    var failure: OfficeError?
-    private var open: [XMLNode] = []
-    private var count = 0
+/// the base of every xml reader here, so none of them can be talked into expanding entities.
+class SafeXML: NSObject, XMLParserDelegate {
+    private var failure: Error?
 
-    private func stop(_ parser: XMLParser, _ error: OfficeError) {
+    func read(_ data: Data) throws {
+        let parser = XMLParser(data: data)
+        parser.delegate = self
+        parser.shouldProcessNamespaces = true
+        parser.shouldResolveExternalEntities = false
+        guard parser.parse() else { throw failure ?? OfficeError.damaged }
+    }
+
+    func stop(_ parser: XMLParser, _ error: Error) {
         failure = error
         parser.abortParsing()
     }
+
+    // office files declare no entities; ones that do are trying to expand without end
+    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
+        stop(parser, OfficeError.damaged)
+    }
+
+    func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String,
+                publicID: String?, systemID: String?) {
+        stop(parser, OfficeError.damaged)
+    }
+}
+
+private final class Builder: SafeXML {
+    var root: XMLNode?
+    private var open: [XMLNode] = []
+    private var count = 0
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?,
                 qualifiedName: String?, attributes: [String: String]) {
         count += 1
         // the parsers recurse, so depth is bounded as well as size
-        guard open.count < 128, count <= 1_000_000 else { return stop(parser, .tooLarge) }
+        guard open.count < 128, count <= 1_000_000 else { return stop(parser, OfficeError.tooLarge) }
         let local = attributes.map { (String($0.key.split(separator: ":").last ?? ""), $0.value) }
         let node = XMLNode(name, Dictionary(local) { first, _ in first })
         if let parent = open.last { parent.children.append(node) } else { root = node }
@@ -73,14 +92,4 @@ private final class Builder: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) { open.last?.text += string }
-
-    // office files declare no entities; ones that do are trying to expand without end
-    func parser(_ parser: XMLParser, foundInternalEntityDeclarationWithName name: String, value: String?) {
-        stop(parser, .damaged)
-    }
-
-    func parser(_ parser: XMLParser, foundExternalEntityDeclarationWithName name: String,
-                publicID: String?, systemID: String?) {
-        stop(parser, .damaged)
-    }
 }
