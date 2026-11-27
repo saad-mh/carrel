@@ -34,12 +34,9 @@ struct AboutView: View {
 
             Divider().frame(width: 180)
 
-            VStack(spacing: 4) {
-                Link("Inspired by EleViewer", destination: URL(string: "https://github.com/karefined-eng/eleviewer")!)
-                Text("Free and open source, GPL-3.0")
-                    .foregroundStyle(.secondary)
-            }
-            .font(.footnote)
+            Text("Free and open source, GPL-3.0")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 40)
         .padding(.top, 12)
