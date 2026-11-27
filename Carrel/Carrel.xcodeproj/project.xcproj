@@ -14,15 +14,15 @@
     {
       "kind": "local",
       "path": "../Packages/CarrelServices",
-    },
-    {
+    }, {
       "kind": "local",
       "path": "../Packages/CarrelEngines",
-    },
-    {
+    }, {
       "kind": "remote",
       "repository": "https://github.com/sindresorhus/KeyboardShortcuts",
-      "version": { "version-range-min": "2.4.0", "version-range-max": "3.0.0" },
+      "version": {
+        "version-range": "2.4.0..<3.0.0",
+      },
     },
   ],
   "files": [
@@ -56,14 +56,12 @@
       ],
       "package-product-members": [
         {
-          "product-name": "CarrelServices",
-          "build-phase": { "build-phase": "frameworks" },
-        },
-        {
           "product-name": "CarrelEngines",
           "build-phase": { "build-phase": "frameworks" },
-        },
-        {
+        }, {
+          "product-name": "CarrelServices",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "KeyboardShortcuts",
           "build-phase": { "build-phase": "frameworks" },
         },
