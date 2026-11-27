@@ -141,7 +141,11 @@ public struct Note: Sendable {
     /// the first line with words in it, fit for a file name.
     static func title(of text: String) -> String? {
         for line in text.split(whereSeparator: \.isNewline) {
-            let words = line.drop { "#>-*+ \t.".contains($0) }
+            // a name reads better without the markup, and an image is no name at all
+            let plain = line.replacing(#/!\[[^\]]*\]\([^)]*\)/#, with: "")
+                .replacing(#/\[([^\]]*)\]\([^)]*\)/#) { $0.1 }
+                .replacing(#/\*|`|~~|^[\s#>+-]*(\[[ xX]\])?/#, with: "")
+            let words = plain.drop { " \t.".contains($0) }
                 .map { "/:\\".contains($0) || $0 == "\t" ? " " : String($0) }.joined()
             let name = String(words.prefix(60)).trimmingCharacters(in: .whitespaces)
             if !name.isEmpty { return name }

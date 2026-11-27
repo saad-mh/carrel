@@ -101,6 +101,12 @@ final class NoteTests: XCTestCase {
         XCTAssertNil(try other.followTitle())
     }
 
+    func testTitlesAreFreeOfMarkup() {
+        XCTAssertEqual(Note.title(of: "![](a.png)\n- [ ] **Read** [the paper](https://a.b)"), "Read the paper")
+        XCTAssertEqual(Note.title(of: "> ## `code` title"), "code title")
+        XCTAssertNil(Note.title(of: "![](a.png)\n\n---"))
+    }
+
     func testAChosenNameIsLeftAlone() throws {
         var note = try open(try file("# Something else", "lecture.md"))
         XCTAssertNil(try note.followTitle())
