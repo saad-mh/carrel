@@ -16,6 +16,9 @@ struct AppCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .appInfo) { AboutButton() }
         SidebarCommands()
+        CommandGroup(replacing: .help) {
+            Button("Carrel Playground") { model.openPlayground() }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Note") { model.newNote() }
                 .keyboardShortcut("n")

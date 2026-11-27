@@ -44,6 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let quickNote = quickNote
         KeyboardShortcuts.onKeyDown(for: .quickNote) { quickNote.toggle() }
+        // first launch only, and never over files already open
+        let shown = "playgroundShown"
+        if !UserDefaults.standard.bool(forKey: shown), model.layout.panes.allSatisfy(\.tabs.isEmpty) {
+            model.openPlayground()
+        }
+        UserDefaults.standard.set(true, forKey: shown)
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {

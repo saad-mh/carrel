@@ -23,6 +23,7 @@ struct MainView: View {
                 .frame(minWidth: 640, minHeight: 420)
                 .safeAreaInset(edge: .bottom, spacing: 0) { SpeechBar(speaker: model.speaker) }
         }
+        .modifier(Tips(model: model))
         .sheet(isPresented: $model.switching) { QuickSwitcher(model: model) }
     }
 }

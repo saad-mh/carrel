@@ -122,6 +122,21 @@ final class AppModel {
         vault.access(url) { open([$0]) }
     }
 
+    /// the practice page, copied out of the app so it can be edited.
+    func openPlayground() {
+        let url = directory.appending(path: "Playground.md")
+        do {
+            if !FileManager.default.fileExists(atPath: url.path),
+               let original = Bundle.main.url(forResource: "Playground", withExtension: "md") {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: original, to: url)
+            }
+            open([url], recent: false)
+        } catch {
+            NSAlert(error: error).runModal()
+        }
+    }
+
     func choose() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
