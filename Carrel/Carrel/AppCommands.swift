@@ -134,6 +134,17 @@ struct AppCommands: Commands {
                 }
             }
             Divider()
+            Button("Show Next Tab") { model.change { $0.cycleTab(by: 1) } }
+                .keyboardShortcut("]", modifiers: [.command, .shift])
+            Button("Show Previous Tab") { model.change { $0.cycleTab(by: -1) } }
+                .keyboardShortcut("[", modifiers: [.command, .shift])
+            Button("Focus Next Pane") { model.change { $0.focusNextPane() } }
+                .keyboardShortcut("]", modifiers: [.command, .option])
+                .disabled(model.layout.panes.count < 2)
+            Button("Move Tab to Next Pane") { model.change { $0.moveTabToNextPane() } }
+                .keyboardShortcut("]", modifiers: [.command, .control])
+                .disabled(model.layout.panes.count < 2)
+            Divider()
             ForEach(Preset.allCases, id: \.self) { preset in
                 Button(preset.rawValue) { model.change { $0.apply(preset) } }
             }

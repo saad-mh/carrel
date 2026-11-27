@@ -270,6 +270,27 @@ public struct Layout: Codable, Equatable, Sendable {
         }
     }
 
+    /// the focused pane's next or previous tab, wrapping round.
+    public mutating func cycleTab(by step: Int) {
+        let pane = focusedPane
+        guard let index = pane.tabs.firstIndex(where: { $0.id == pane.active }) else { return }
+        activate(pane.tabs[Self.wrap(index + step, pane.tabs.count)].id)
+    }
+
+    public mutating func focusNextPane() {
+        guard let index = panes.firstIndex(where: { $0.id == focused }) else { return }
+        focused = panes[Self.wrap(index + 1, panes.count)].id
+    }
+
+    /// the keyboard's answer to dragging a tab onto another pane.
+    public mutating func moveTabToNextPane() {
+        guard panes.count > 1, let tab = focusedPane.active,
+              let index = panes.firstIndex(where: { $0.id == focused }) else { return }
+        move(tab, to: panes[Self.wrap(index + 1, panes.count)].id)
+    }
+
+    private static func wrap(_ index: Int, _ count: Int) -> Int { (index % count + count) % count }
+
     public mutating func activate(_ tab: UUID) {
         guard let pane = pane(containing: tab) else { return }
         update(pane.id) { $0.active = tab }

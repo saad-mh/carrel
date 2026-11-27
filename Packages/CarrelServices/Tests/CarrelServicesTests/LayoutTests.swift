@@ -18,6 +18,22 @@ final class LayoutTests: XCTestCase {
 
     private func paths(_ layout: Layout) -> [[String]] { layout.panes.map { $0.tabs.map(\.path) } }
 
+    func testKeyboardMovesBetweenTabsAndPanes() {
+        var layout = self.layout("/a", "/b")
+        layout.cycleTab(by: 1)
+        XCTAssertEqual(layout.focusedPane.activeTab?.path, "/a")
+        layout.cycleTab(by: -1)
+        XCTAssertEqual(layout.focusedPane.activeTab?.path, "/b")
+
+        let first = layout.focused
+        layout.split(first, edge: .right)
+        layout.focusNextPane()
+        XCTAssertEqual(layout.focused, first)
+        layout.moveTabToNextPane()
+        XCTAssertNotEqual(layout.focused, first)
+        XCTAssertEqual(layout.focusedPane.tabs.map(\.path), ["/b"])
+    }
+
     func testOpenSameFileTwiceKeepsOneTab() {
         XCTAssertEqual(paths(layout("a", "b", "a")), [["a", "b"]])
         XCTAssertEqual(layout("a", "b", "a").focusedPane.activeTab?.path, "a")
