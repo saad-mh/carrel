@@ -68,6 +68,9 @@ struct ViewerHost: View {
             return ImageViewer(url: url, state: state)
                 ?? Notice("This image could not be opened.", url: url, state: state)
         }
+        if ["docx", "docm", "dotx", "dotm"].contains(url.pathExtension.lowercased()) {
+            return DocxViewer(url: url, state: state)
+        }
         do {
             // markdown and plain text are edited; other text is only read
             if ["md", "markdown", "mdown", "txt"].contains(url.pathExtension.lowercased()) {
@@ -99,11 +102,7 @@ private final class Notice: DocumentViewer {
             Text(message)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            // never bounce a file back to ourselves
-            if let url, let app = NSWorkspace.shared.urlForApplication(toOpen: url),
-               app.lastPathComponent != Bundle.main.bundleURL.lastPathComponent {
-                Button("Open in Default App") { NSWorkspace.shared.open(url) }
-            }
+            if let url { OpenExternallyButton(url: url) }
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity))
@@ -112,6 +111,18 @@ private final class Notice: DocumentViewer {
     func capture() -> ViewState { state }
     func zoom(_ zoom: Zoom) {}
     func find() {}
+}
+
+/// hidden when there is no other app, so a file never bounces back to carrel.
+struct OpenExternallyButton: View {
+    let url: URL
+
+    var body: some View {
+        if let app = NSWorkspace.shared.urlForApplication(toOpen: url),
+           app.lastPathComponent != Bundle.main.bundleURL.lastPathComponent {
+            Button("Open in Default App") { NSWorkspace.shared.open(url) }
+        }
+    }
 }
 
 /// hosts a view the viewer owns, so it survives swiftui updates.

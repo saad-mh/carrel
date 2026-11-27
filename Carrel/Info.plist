@@ -20,6 +20,7 @@
 				<string>public.tab-separated-values-text</string>
 				<string>net.daringfireball.markdown</string>
 				<string>public.html</string>
+				<string>org.openxmlformats.wordprocessingml.document</string>
 			</array>
 		</dict>
 	</array>

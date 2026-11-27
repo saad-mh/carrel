@@ -11,7 +11,7 @@ import CarrelServices
 import UniformTypeIdentifiers
 import WebKit
 
-/// a note typeset in a web view that runs no page scripts and loads nothing from the network.
+/// a document typeset in a web view that runs no page scripts and loads nothing from the network.
 final class ReadingView: NSObject, WKNavigationDelegate {
     let view: WKWebView
     /// how far down the page is. kept here because asking the page is asynchronous.
@@ -27,8 +27,11 @@ final class ReadingView: NSObject, WKNavigationDelegate {
     }
 
     func show(_ markdown: String, from folder: URL, scrollingTo y: Double? = nil) {
+        show(body: MarkdownHTML.body(markdown) { Self.dataURL($0, from: folder) }, scrollingTo: y)
+    }
+
+    func show(body: String, scrollingTo y: Double? = nil) {
         if let y { scrollY = y }
-        let body = MarkdownHTML.body(markdown) { Self.dataURL($0, from: folder) }
         view.loadHTMLString(Self.page(body), baseURL: nil)
     }
 
@@ -44,7 +47,8 @@ final class ReadingView: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        if action.navigationType != .linkActivated {
+        // jumps within the page, such as to a footnote, stay in it
+        if action.navigationType != .linkActivated || action.request.url?.scheme == "about" {
             return decisionHandler(.allow)
         }
         // links leave for the browser; the page never navigates
@@ -90,6 +94,23 @@ final class ReadingView: NSObject, WKNavigationDelegate {
         li.task { list-style: none; }
         li.task > input { margin: 0 6px 0 -20px; }
         li.task > p { display: inline; }
+        .docx p, .docx li { white-space: pre-wrap; tab-size: 4; }
+        .docx p { margin: 0 0 0.6em; }
+        .docx td > p, .docx th > p, .docx .notes p { margin: 0; }
+        .docx td, .docx th { vertical-align: top; text-align: start; }
+        .docx img { height: auto; }
+        .docx .title { font-size: 2.2em; }
+        .docx .notes { font-size: 0.85em; }
+        .fill { color: black; }
+        a .ink { color: inherit; }
+        .ink { color: var(--ink); }
+        .ink.fill { color: var(--ink); }
+        @media (prefers-color-scheme: dark) {
+            /* dark ink would vanish into a dark page */
+            .ink:not(.fill) { color: color-mix(in srgb, var(--ink) 55%, white); }
+        }
+        .missing { font: 12px -apple-system, sans-serif; padding: 2px 6px; border-radius: 4px; opacity: 0.7;
+                   border: 1px dashed currentColor; }
         </style>
         \(body)
         """
