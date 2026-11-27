@@ -1,0 +1,23 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  app:
+    # the project format needs xcode 27
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -project Carrel/Carrel.xcodeproj -scheme Carrel CODE_SIGNING_ALLOWED=NO build
+
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path Packages/CarrelServices
+      - run: swift test --package-path Packages/CarrelEngines
