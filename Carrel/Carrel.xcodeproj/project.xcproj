@@ -48,10 +48,18 @@
         {
           "kind": "script",
           "name": "Number the build",
-          "shell": "/bin/sh",
-          "script": "f=\"$SRCROOT/.build-number\"\nn=$(( $(cat \"$f\" 2>/dev/null) + 1 ))\necho \"$n\" > \"$f\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString 0.0.$n\" -c \"Set :CFBundleVersion $n\" \"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"\n",
-          "input-paths": [ "$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)" ],
+          "input-paths": [
+            "$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+          ],
           "run-on-every-build": true,
+          "shell": "/bin/sh",
+          "script": [
+            "f=\"$SRCROOT/.build-number\"",
+            "n=$(( $(cat \"$f\" 2>/dev/null) + 1 ))",
+            "echo \"$n\" > \"$f\"",
+            "/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString 0.0.$n\" -c \"Set :CFBundleVersion $n\" \"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"",
+            "",
+          ],
         },
       ],
       "package-product-members": [
