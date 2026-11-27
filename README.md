@@ -25,11 +25,14 @@ links in pdfs, word documents and markdown open in a web tab beside them. ⌘T o
 ## read aloud
 ⌥⌘R reads the selection, or else the pdf page, slide or document in view, and stops it again. it uses the voices on your mac, so nothing leaves it. words are marked as they are read, except on slides. spreadsheets and scanned pages are not read.
 
+## getting started
+the first launch opens a playground page to practise on, also under the help menu. ⇧⌘] and ⇧⌘[ move between tabs, ⌥⌘] between panes, and ⌃⌘] sends a tab to the next pane.
+
 ## requirements
 macos 27 first. macos 14 and later supported.
 
 ## build
-open `Carrel/Carrel.xcodeproj` in xcode 27 and run. xcode fetches [swift-markdown](https://github.com/swiftlang/swift-markdown) (apache-2.0) and [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (mit) on first build.
+open `Carrel/Carrel.xcodeproj` in xcode 27 and run. xcode fetches [swift-markdown](https://github.com/swiftlang/swift-markdown) (apache-2.0) and [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (mit) and [Sparkle](https://github.com/sparkle-project/Sparkle) (mit) on first build.
 
 each build raises the version by 0.0.1, counted locally in `Carrel/.build-number`.
 
@@ -37,6 +40,11 @@ each build raises the version by 0.0.1, counted locally in `Carrel/.build-number
 swift test --package-path Packages/CarrelServices
 swift test --package-path Packages/CarrelEngines
 ```
+
+## release
+`scripts/release.sh` builds a `.dmg` in `build/release` and prints its sha-256. with a Developer ID certificate it also notarizes; without one, another mac blocks the app until it is allowed in system settings.
+
+updates and "report a problem" stay off until `Carrel/Info.plist` names a feed, its signing key and the repository.
 
 ## credit
 inspired by [eleviewer](https://github.com/karefined-eng/eleviewer) by karefined-eng. carrel is a fresh implementation from its described behavior, not a port of its code.

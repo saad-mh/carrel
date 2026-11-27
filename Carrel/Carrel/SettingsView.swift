@@ -23,21 +23,21 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("Notes") {
-                LabeledContent("Notes folder:") {
+                LabeledContent("Notes folder") {
                     Text(model.notesFolder?.lastPathComponent ?? "Not chosen")
                         .help(model.notesFolder?.path ?? "")
                     Button("Choose…") { model.chooseNotesFolder() }
                 }
-                Picker("Default note color:", selection: $noteColor) {
+                Picker("Default note color", selection: $noteColor) {
                     Text("Last Used").tag("")
                     Divider()
                     ForEach(NoteColor.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
                 }
-                KeyboardShortcuts.Recorder("Quick Note shortcut:", name: .quickNote)
+                KeyboardShortcuts.Recorder("Quick Note shortcut", name: .quickNote)
                 Toggle("Show Quick Note in the menu bar", isOn: $menuBar)
             }
             Section("Read Aloud") {
-                Picker("Voice:", selection: $voice) {
+                Picker("Voice", selection: $voice) {
                     Text("System Default").tag("")
                     Divider()
                     ForEach(Self.voices, id: \.identifier) { Text("\($0.name) (\($0.language))").tag($0.identifier) }
