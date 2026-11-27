@@ -16,13 +16,17 @@ public struct ViewState: Codable, Equatable, Sendable {
     public var zoom: Double?
     /// a note shown as its reading view rather than its source
     public var reading: Bool?
+    /// a web page's title, so its tab is named before it loads again
+    public var title: String?
 
-    public init(page: Int? = nil, x: Double? = nil, y: Double? = nil, zoom: Double? = nil, reading: Bool? = nil) {
+    public init(page: Int? = nil, x: Double? = nil, y: Double? = nil, zoom: Double? = nil, reading: Bool? = nil,
+                title: String? = nil) {
         self.page = page
         self.x = x
         self.y = y
         self.zoom = zoom
         self.reading = reading
+        self.title = title
     }
 }
 
@@ -38,6 +42,11 @@ public struct Tab: Codable, Equatable, Identifiable, Sendable {
         self.path = path
         self.bookmark = bookmark
         self.view = view
+    }
+
+    /// set when the tab is a web page: its path is then the address. file paths start with a slash.
+    public var web: URL? {
+        ["http://", "https://", "about:"].contains { path.lowercased().hasPrefix($0) } ? URL(string: path) : nil
     }
 }
 
@@ -279,6 +288,19 @@ public struct Layout: Codable, Equatable, Sendable {
             $0.active = tab.id
         }
         focused = target.id
+    }
+
+    /// shows a tab beside the one it came from: in another pane, or a new one.
+    public mutating func open(_ tab: Tab, beside source: UUID) {
+        let from = pane(containing: source)?.id ?? focused
+        let others = panes.filter { $0.id != from }
+        // a pane already on the web keeps the document beside it in view
+        let target = others.first { $0.activeTab?.web != nil } ?? others.first { $0.tabs.isEmpty } ?? others.first
+        if let target {
+            open(tab, in: target.id)
+        } else {
+            split(from, edge: .right, with: tab)
+        }
     }
 
     public mutating func close(_ tab: UUID) {
