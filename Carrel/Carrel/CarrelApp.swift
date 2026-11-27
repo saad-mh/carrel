@@ -13,6 +13,7 @@ import SwiftUI
 @main
 struct CarrelApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @AppStorage(SettingsView.menuBarKey) private var menuBar = false
 
     var body: some Scene {
         Window("Carrel", id: "main") {
@@ -24,12 +25,21 @@ struct CarrelApp: App {
             .windowStyle(.hiddenTitleBar)
             .windowResizability(.contentSize)
             .commandsRemoved()
+        MenuBarExtra("Carrel", systemImage: "note.text", isInserted: $menuBar) {
+            Button("Quick Note") { delegate.quickNote.toggle() }
+            Button("Open Carrel") {
+                NSApp.activate(ignoringOtherApps: true)
+                delegate.model.window?.makeKeyAndOrderFront(nil)
+            }
+            Divider()
+            Button("Quit Carrel") { NSApp.terminate(nil) }
+        }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
-    private lazy var quickNote = QuickNote(model: model)
+    lazy var quickNote = QuickNote(model: model)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let quickNote = quickNote

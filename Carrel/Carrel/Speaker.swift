@@ -37,6 +37,8 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
+    static let voiceKey = "speechVoice"
+
     @ObservationIgnored private var synthesizer = AVSpeechSynthesizer()
     @ObservationIgnored private var reading: Reading?
     @ObservationIgnored private var spoken = SpeechText("")
@@ -92,6 +94,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         position = offset
         let next = AVSpeechUtterance(string: (spoken.text as NSString).substring(from: offset))
         next.rate = Self.speeds.first { $0.speed == speed }?.rate ?? AVSpeechUtteranceDefaultSpeechRate
+        // a voice since removed from the mac falls back to the system's
+        next.voice = UserDefaults.standard.string(forKey: Self.voiceKey)
+            .flatMap(AVSpeechSynthesisVoice.init(identifier:))
         utterance = next
         synthesizer.delegate = self
         synthesizer.speak(next)

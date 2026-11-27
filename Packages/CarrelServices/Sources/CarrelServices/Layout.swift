@@ -209,7 +209,7 @@ public enum Preset: String, CaseIterable, Sendable {
 
 /// the whole workspace arrangement: a tree of splits with tab groups at the leaves.
 public struct Layout: Codable, Equatable, Sendable {
-    // shortcut: fixed limit; becomes a setting with the settings window.
+    // shortcut: fixed limit; make it a setting once memory is measured with more panes.
     public static let maxPanes = 4
 
     public var root: Node
