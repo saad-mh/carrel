@@ -177,7 +177,7 @@ private struct PDFReader: View {
                     .accessibilityLabel("Contents")
                 Divider().frame(height: 14)
                 Group {
-                    button("highlighter", "Highlight") { viewer.view.mark(.highlight) }
+                    tool("highlighter", "Highlight", .highlight)
                     button("underline", "Underline") { viewer.view.mark(.underline) }
                     button("strikethrough", "Strikethrough") { viewer.view.mark(.strikethrough) }
                     tool("note.text", "Add Note", .note)

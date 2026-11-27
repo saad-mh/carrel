@@ -6,11 +6,12 @@
 //  Created by Saad on 27/11/26.
 //
 
+import CarrelServices
 import PDFKit
 import SwiftUI
 
 enum Markup { case highlight, underline, strikethrough }
-enum Tool { case note, pen }
+enum Tool { case highlight, note, pen }
 
 /// a `PDFView` that creates, edits and deletes annotations.
 final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
@@ -18,11 +19,18 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
 
     let file: PDFFile
     var tool: Tool? {
-        didSet { if tool != oldValue { onTool(tool) } }
+        didSet {
+            guard tool != oldValue else { return }
+            // text already selected is marked as the highlighter is picked up
+            if tool == .highlight, currentSelection?.string?.isEmpty == false { mark(.highlight) }
+            onTool(tool)
+        }
     }
     var onTool: (Tool?) -> Void = { _ in }
 
     private var stroke: (page: PDFPage, points: [NSPoint], preview: PDFAnnotation?)?
+    /// where a highlighter drag over text began
+    private var textDrag: (page: PDFPage, point: NSPoint)?
     private var popover: NSPopover?
 
     init(file: PDFFile) {
@@ -42,31 +50,77 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
 
     func mark(_ markup: Markup) {
         guard file.canAnnotate, let selection = currentSelection else { return NSSound.beep() }
-        let (type, color, name): (PDFAnnotationSubtype, NSColor, String) = switch markup {
-        case .highlight: (.highlight, .systemYellow, "Highlight")
-        case .underline: (.underline, .systemRed, "Underline")
-        case .strikethrough: (.strikeOut, .systemRed, "Strikethrough")
-        }
         let lines = selection.selectionsByLine()
-        // one annotation per page, with a quad for each line
-        let added: [(PDFAnnotation, PDFPage)] = selection.pages.compactMap { page in
+        let pages: [(page: PDFPage, rects: [CGRect])] = selection.pages.compactMap { page in
             let rects = lines.filter { $0.pages.contains(page) }
                 .map { $0.bounds(for: page) }
                 .filter { !$0.isEmpty }
-            guard let first = rects.first else { return nil }
-            let bounds = rects.dropFirst().reduce(first) { $0.union($1) }
-            let annotation = PDFAnnotation(bounds: bounds, forType: type, withProperties: nil)
-            annotation.color = color
-            annotation.quadrilateralPoints = rects.flatMap { rect in
-                let r = rect.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
-                return [NSPoint(x: r.minX, y: r.maxY), NSPoint(x: r.maxX, y: r.maxY),
-                        NSPoint(x: r.minX, y: r.minY), NSPoint(x: r.maxX, y: r.minY)]
-            }.map { NSValue(point: $0) }
-            return (annotation, page)
+            return rects.isEmpty ? nil : (page, rects)
         }
-        guard !added.isEmpty else { return NSSound.beep() }
-        file.apply(adding: added, name: name)
+        guard !pages.isEmpty else { return NSSound.beep() }
+        switch markup {
+        case .highlight:
+            toggleHighlight(pages)
+        case .underline, .strikethrough:
+            let underline = markup == .underline
+            file.apply(adding: pages.map {
+                (quads(underline ? .underline : .strikeOut, .systemRed, $0.rects), $0.page)
+            }, name: underline ? "Underline" : "Strikethrough")
+        }
         clearSelection()
+    }
+
+    /// unmarks text that is all highlighted already, otherwise highlights all of it.
+    private func toggleHighlight(_ pages: [(page: PDFPage, rects: [CGRect])]) {
+        let erasing = pages.allSatisfy { page, rects in
+            Lines.subtract(highlights(on: page).flatMap(lineRects), from: rects).isEmpty
+        }
+        var removing: [(PDFAnnotation, PDFPage)] = []
+        var adding: [(PDFAnnotation, PDFPage)] = []
+        for (page, rects) in pages {
+            // cut the selection out of what is there, so highlights never stack
+            for old in highlights(on: page) {
+                let before = lineRects(old)
+                let left = Lines.subtract(rects, from: before)
+                guard left != before else { continue }
+                removing.append((old, page))
+                guard !left.isEmpty else { continue }
+                let rest = quads(.highlight, old.color, left)
+                rest.contents = old.contents
+                adding.append((rest, page))
+            }
+            if !erasing { adding.append((quads(.highlight, .systemYellow, rects), page)) }
+        }
+        file.apply(removing: removing, adding: adding, name: erasing ? "Remove Highlight" : "Highlight")
+    }
+
+    private func highlights(on page: PDFPage) -> [PDFAnnotation] {
+        page.annotations.filter { $0.type == "Highlight" }
+    }
+
+    /// the highlighted rectangles in page space.
+    private func lineRects(_ annotation: PDFAnnotation) -> [CGRect] {
+        let origin = annotation.bounds.origin
+        let points = (annotation.quadrilateralPoints ?? []).map(\.pointValue)
+        guard points.count >= 4 else { return [annotation.bounds] }
+        return stride(from: 0, to: points.count - 3, by: 4).map { start in
+            let xs = points[start..<start + 4].map(\.x), ys = points[start..<start + 4].map(\.y)
+            return CGRect(x: origin.x + xs.min()!, y: origin.y + ys.min()!,
+                          width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+        }
+    }
+
+    /// one annotation with a quad for each line.
+    private func quads(_ type: PDFAnnotationSubtype, _ color: NSColor, _ rects: [CGRect]) -> PDFAnnotation {
+        let bounds = rects.dropFirst().reduce(rects[0]) { $0.union($1) }
+        let annotation = PDFAnnotation(bounds: bounds, forType: type, withProperties: nil)
+        annotation.color = color
+        annotation.quadrilateralPoints = rects.flatMap { rect in
+            let r = rect.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+            return [NSPoint(x: r.minX, y: r.maxY), NSPoint(x: r.maxX, y: r.maxY),
+                    NSPoint(x: r.minX, y: r.minY), NSPoint(x: r.maxX, y: r.minY)]
+        }.map { NSValue(point: $0) }
+        return annotation
     }
 
     private func addNote(at point: NSPoint, on page: PDFPage) {
@@ -78,17 +132,18 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
     }
 
     private func ink(_ points: [NSPoint]) -> PDFAnnotation {
+        let width = Self.inkWidth
         let box = NSBezierPath()
         box.move(to: points[0])
         points.dropFirst().forEach(box.line)
-        let bounds = box.bounds.insetBy(dx: -Self.inkWidth, dy: -Self.inkWidth)
+        let bounds = box.bounds.insetBy(dx: -width, dy: -width)
         let annotation = PDFAnnotation(bounds: bounds, forType: .ink, withProperties: nil)
         annotation.color = .systemRed
         let border = PDFBorder()
-        border.lineWidth = Self.inkWidth
+        border.lineWidth = width
         annotation.border = border
         annotation.add(PDFFile.path(points.map { NSPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) },
-                                    width: Self.inkWidth))
+                                    width: width))
         return annotation
     }
 
@@ -186,9 +241,23 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
         }
     }
 
+    private func isText(_ point: NSPoint, on page: PDFPage) -> Bool {
+        // pdfkit answers with the nearest line however far it is, so check we are on it.
+        // it also misses the very edge of a line, so ask a little to each side too.
+        [0, 4, -4].contains { (offset: CGFloat) in
+            let line = page.selectionForLine(at: NSPoint(x: point.x + offset, y: point.y))
+            return line?.bounds(for: page).insetBy(dx: -2, dy: -2).contains(point) == true
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if tool == .pen, let (start, page) = location(event) {
+        // a tool takes the click from pdfkit, so take the keyboard too, for undo and escape
+        if tool != nil { window?.makeFirstResponder(documentView) }
+        if tool == .highlight, let (start, page) = location(event) {
+            clearSelection()
+            if isText(start, on: page) { textDrag = (page, start) }
+        } else if tool == .pen, let (start, page) = location(event) {
             stroke = (page, [start], nil)
         } else if tool == .note, let (start, page) = location(event) {
             tool = nil
@@ -201,6 +270,14 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let textDrag {
+            documentView?.autoscroll(with: event)
+            let point = convert(event.locationInWindow, from: nil)
+            guard let page = page(for: point, nearest: true) else { return }
+            let selection = document?.selection(from: textDrag.page, at: textDrag.point,
+                                                to: page, at: convert(point, to: page))
+            return setCurrentSelection(selection, animate: false)
+        }
         guard var stroke else { return super.mouseDragged(with: event) }
         // stays on the page it started on
         stroke.points.append(convert(convert(event.locationInWindow, from: nil), to: stroke.page))
@@ -213,6 +290,11 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if textDrag != nil {
+            textDrag = nil
+            if currentSelection?.string?.isEmpty == false { mark(.highlight) }
+            return
+        }
         guard let stroke else { return super.mouseUp(with: event) }
         self.stroke = nil
         if let preview = stroke.preview {

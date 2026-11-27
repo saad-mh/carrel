@@ -53,7 +53,7 @@ struct AppCommands: Commands {
             Divider()
         }
         CommandMenu("Annotate") {
-            Button("Highlight") { pdf?.view.mark(.highlight) }
+            Button("Highlight") { arm(.highlight) }
                 .keyboardShortcut("h", modifiers: [.command, .control])
             Button("Underline") { pdf?.view.mark(.underline) }
                 .keyboardShortcut("u", modifiers: [.command, .control])
