@@ -14,6 +14,8 @@ struct PaneView: View {
             VStack(spacing: 0) {
                 TabBar(model: model, pane: pane,
                        focused: model.layout.focused == paneID && model.layout.panes.count > 1)
+                    .onDrop(of: [.fileURL, .utf8PlainText], delegate: PaneDrop(
+                        model: model, paneID: paneID, size: nil, zone: $drop))
                 Divider()
                 GeometryReader { proxy in
                     content(pane)
@@ -131,11 +133,16 @@ private struct PaneDrop: DropDelegate {
 
     let model: AppModel
     let paneID: UUID
-    let size: CGSize
+    /// nil on the tab bar, where a drop never splits.
+    let size: CGSize?
     @Binding var zone: DropZone?
 
+    private func target(_ info: DropInfo) -> DropZone {
+        size.map { DropZone(info.location, in: $0) } ?? .centre
+    }
+
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        zone = DropZone(info.location, in: size)
+        zone = target(info)
         return nil
     }
 
@@ -144,9 +151,10 @@ private struct PaneDrop: DropDelegate {
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        let target = DropZone(info.location, in: size)
+        let target = target(info)
         zone = nil
-        let files = info.itemProviders(for: [.fileURL])
+        // itemProviders(for:) also returns tab drags, so ask what the drag holds first
+        let files = info.hasItemsConforming(to: [.fileURL]) ? info.itemProviders(for: [.fileURL]) : []
         if !files.isEmpty {
             for provider in files {
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
