@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+//
+//  SessionStore.swift
+//  CarrelServices
+//
+//  Created by Saad on 27/11/26.
+//
+
 import Foundation
 
 /// `session.json`: `{ "version": 1, "layout": { "root": …, "focused": … } }`

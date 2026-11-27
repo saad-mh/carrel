@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+//
+//  AnnotatingPDFView.swift
+//  Carrel
+//
+//  Created by Saad on 27/11/26.
+//
+
 import PDFKit
 import SwiftUI
 

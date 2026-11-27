@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+//
+//  NoteBubble.swift
+//  Carrel
+//
+//  Created by Saad on 27/11/26.
+//
+
 import PDFKit
 
 nonisolated extension PDFAnnotation {

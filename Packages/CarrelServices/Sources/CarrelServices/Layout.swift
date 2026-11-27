@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+//
+//  Layout.swift
+//  CarrelServices
+//
+//  Created by Saad on 27/11/26.
+//
+
 import Foundation
 
 /// where a document was left. every field optional: nil means the viewer's default.

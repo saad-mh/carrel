@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
+//
+//  ImageViewer.swift
+//  Carrel
+//
+//  Created by Saad on 27/11/26.
+//
+
 import CarrelServices
 import ImageIO
 import SwiftUI
