@@ -82,7 +82,10 @@ private final class Builder: SafeXML {
         // the parsers recurse, so depth is bounded as well as size
         guard open.count < 128, count <= 1_000_000 else { return stop(parser, OfficeError.tooLarge) }
         let local = attributes.map { (String($0.key.split(separator: ":").last ?? ""), $0.value) }
-        let node = XMLNode(name, Dictionary(local) { first, _ in first })
+        var named = Dictionary(local) { first, _ in first }
+        // slide lists carry both id and r:id, so the relation keeps its prefix too
+        named["r:id"] = attributes["r:id"]
+        let node = XMLNode(name, named)
         if let parent = open.last { parent.children.append(node) } else { root = node }
         open.append(node)
     }
