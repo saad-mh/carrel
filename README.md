@@ -3,7 +3,7 @@
 a quiet study workspace for macos. pdfs, word, powerpoint, excel, markdown, notes and web pages, side by side in one window. free, offline, open source.
 
 ## status
-early. reading works: pdfs, word documents, spreadsheets, presentations, images, text and web pages in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. markdown and plain text can be edited, and markdown opens formatted, with ⇧⌘E to switch to its source. the rest of the list below is [planned](docs/plan.md).
+reading works: pdfs, word documents, spreadsheets, presentations, images, text and web pages in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. markdown and plain text can be edited, and markdown opens formatted, with ⇧⌘E to switch to its source. built to [this plan](docs/plan.md).
 
 saving writes annotations into the pdf. carrel keeps a hidden copy of the original, which the file menu can restore, show or delete.
 
@@ -28,13 +28,16 @@ links in pdfs, word documents and markdown open in a web tab beside them. ⌘T o
 ## getting started
 the first launch opens a playground page to practise on, also under the help menu. ⇧⌘] and ⇧⌘[ move between tabs, ⌥⌘] between panes, and ⌃⌘] sends a tab to the next pane.
 
+## install
+download the `.dmg` from the [latest release](https://github.com/saad-mh/carrel/releases/latest) and drag carrel to applications. it isn't notarized yet, so the first time, macos blocks it: allow it under system settings, privacy & security, "open anyway".
+
 ## requirements
 macos 27 first. macos 14 and later supported.
 
 ## build
 open `Carrel/Carrel.xcodeproj` in xcode 27 and run. xcode fetches [swift-markdown](https://github.com/swiftlang/swift-markdown) (apache-2.0) and [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (mit) and [Sparkle](https://github.com/sparkle-project/Sparkle) (mit) on first build.
 
-each build raises the version by 0.0.1, counted locally in `Carrel/.build-number`.
+each build raises the version by 0.0.1 from 1.0, counted locally in `Carrel/.build-number`. updates compare that count, so it must not go backwards.
 
 ```sh
 swift test --package-path Packages/CarrelServices
@@ -42,9 +45,7 @@ swift test --package-path Packages/CarrelEngines
 ```
 
 ## release
-`scripts/release.sh` builds a `.dmg` in `build/release` and prints its sha-256. with a Developer ID certificate it also notarizes; without one, another mac blocks the app until it is allowed in system settings.
-
-updates and "report a problem" stay off until `Carrel/Info.plist` names a feed, its signing key and the repository.
+`scripts/release.sh` builds a `.dmg`, its sha-256 and the update feed in `build/release`, then prints the command that publishes them. with a Developer ID certificate it also notarizes.
 
 ## credit
 inspired by [eleviewer](https://github.com/karefined-eng/eleviewer) by karefined-eng. carrel is a fresh implementation from its described behavior, not a port of its code.

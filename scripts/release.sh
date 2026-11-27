@@ -6,8 +6,8 @@
 # store the notary login once:
 #   xcrun notarytool store-credentials carrel --apple-id <id> --team-id <team>
 #
-# for updates, once: run sparkle's generate_keys, put the public key and the feed url in
-# Carrel/Info.plist, and run generate_appcast over build/release after each release.
+# updates are signed with the key sparkle's generate_keys left in the keychain, whose public
+# half is in Carrel/Info.plist. losing it strands installed copies, so back it up.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -30,6 +30,14 @@ if security find-identity -v -p codesigning | grep -q "Developer ID Application"
 else
     signed=no
     cp -R "$out/Carrel.xcarchive/Products/Applications/Carrel.app" "$app"
+    # sparkle's helpers ship ad-hoc signed; match them to the app so updates can install
+    identity=$(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=//p' | head -1)
+    sparkle=$app/Contents/Frameworks/Sparkle.framework
+    for part in XPCServices/Installer.xpc XPCServices/Downloader.xpc Autoupdate Updater.app; do
+        codesign -f -s "$identity" -o runtime --preserve-metadata=entitlements "$sparkle/Versions/B/$part"
+    done
+    codesign -f -s "$identity" -o runtime "$sparkle"
+    codesign -f -s "$identity" -o runtime --preserve-metadata=entitlements "$app"
 fi
 codesign --verify --deep --strict "$app"
 
@@ -58,4 +66,14 @@ else
     echo "another mac will block it until allowed in System Settings, Privacy & Security."
 fi
 
+# the feed installed copies read, from the latest github release
+mkdir "$out/feed"
+cp "$dmg" "$out/feed/"
+"$derived"/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
+    --download-url-prefix "https://github.com/saad-mh/carrel/releases/download/v$version/" \
+    -o "$out/appcast.xml" "$out/feed"
+rm -rf "$out/feed"
+
 (cd "$out" && shasum -a 256 "$(basename "$dmg")" | tee "$(basename "$dmg").sha256")
+
+echo "to publish: gh release create v$version $dmg $dmg.sha256 $out/appcast.xml"
