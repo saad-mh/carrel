@@ -79,6 +79,8 @@ final class DocxViewer: DocumentViewer {
 
     func find() { isFinding = true }
 
+    func reading(_ done: @escaping (Reading?) -> Void) { reader.reading(done) }
+
     func search(backwards: Bool = false) {
         guard !query.isEmpty else { return }
         let configuration = WKFindConfiguration()

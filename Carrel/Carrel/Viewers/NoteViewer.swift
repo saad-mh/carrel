@@ -169,6 +169,10 @@ final class NoteViewer: NSObject, DocumentViewer, NSTextViewDelegate {
         }
     }
 
+    func reading(_ done: @escaping (Reading?) -> Void) {
+        if isReading { reader.reading(done) } else { done(textView.reading) }
+    }
+
     // MARK: - editing
 
     func find() { show(.showFindInterface) }

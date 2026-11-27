@@ -100,6 +100,43 @@ final class PDFViewer: DocumentViewer {
         }
     }
 
+    func reading(_ done: @escaping (Reading?) -> Void) {
+        var runs: [(page: PDFPage, range: NSRange)] = []
+        if let selection = view.currentSelection, selection.string?.isEmpty == false {
+            for page in selection.pages {
+                for index in 0..<selection.numberOfTextRanges(on: page) {
+                    runs.append((page, selection.range(at: index, on: page)))
+                }
+            }
+        } else if let page = view.currentPage {
+            runs = [(page, NSRange(location: 0, length: page.numberOfCharacters))]
+        }
+        var text = ""
+        // where each run starts in the text being read
+        var starts: [Int] = []
+        for run in runs {
+            guard let string = run.page.string as NSString?, NSMaxRange(run.range) <= string.length else { continue }
+            if !text.isEmpty { text += "\n" }
+            starts.append((text as NSString).length)
+            text += string.substring(with: run.range)
+        }
+        guard !text.isEmpty, starts.count == runs.count else { return done(nil) }
+        // the words are marked on the page, so the selection has done its job
+        view.clearSelection()
+
+        done(Reading(text: text) { [weak self] range in
+            guard let self else { return }
+            guard let range, let index = starts.lastIndex(where: { $0 <= range.location }),
+                  let word = runs[index].page.selection(for: NSRange(
+                      location: runs[index].range.location + range.location - starts[index],
+                      length: range.length)) else { return highlight() }
+            word.color = .systemOrange
+            view.highlightedSelections = [word]
+            let page = runs[index].page
+            if !view.bounds.intersects(view.convert(word.bounds(for: page), from: page)) { view.go(to: word) }
+        })
+    }
+
     func find() {
         showFind = true
         findRequests += 1

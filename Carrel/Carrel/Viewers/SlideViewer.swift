@@ -106,6 +106,11 @@ final class SlideViewer: DocumentViewer {
 
     func find() { isFinding = true }
 
+    func reading(_ done: @escaping (Reading?) -> Void) {
+        guard let slides = canvas?.deck.slides, slides.indices.contains(current) else { return done(nil) }
+        done(Reading(text: slides[current].text))
+    }
+
     /// to the next slide that says it. a new query starts at the slide in view.
     func search(backwards: Bool) {
         guard !query.isEmpty, count > 0, let slides = canvas?.deck.slides else { return }

@@ -94,6 +94,17 @@ struct AppCommands: Commands {
             Button("Draw") { arm(.pen) }
                 .keyboardShortcut("p", modifiers: [.command, .control])
         }
+        CommandMenu("Speech") {
+            // the same key starts and stops
+            Button(model.speaker.isActive ? "Stop Reading" : "Read Aloud") {
+                if model.speaker.isActive { model.speaker.stop() } else { model.readAloud() }
+            }
+            .keyboardShortcut("r", modifiers: [.command, .option])
+            Button(model.speaker.isPaused ? "Resume" : "Pause") { model.speaker.togglePause() }
+                .disabled(!model.speaker.isActive)
+            Divider()
+            SpeedPicker(speaker: model.speaker)
+        }
         CommandMenu("Layout") {
             Button("Split Pane") {
                 model.change { $0.split($0.focused, edge: .right) }

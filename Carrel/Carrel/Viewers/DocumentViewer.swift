@@ -20,6 +20,34 @@ protocol DocumentViewer: AnyObject {
     func capture() -> ViewState
     func zoom(_ zoom: Zoom)
     func find()
+    /// the selection, or else the page in view. nil when there are no words to read.
+    func reading(_ done: @escaping (Reading?) -> Void)
+}
+
+extension DocumentViewer {
+    func reading(_ done: @escaping (Reading?) -> Void) { done(nil) }
+}
+
+extension NSTextView {
+    /// the selection, or else all of the text, marked as it is read.
+    var reading: Reading {
+        let all = string as NSString
+        let selected = selectedRange()
+        let part = selected.length > 0 ? selected : NSRange(location: 0, length: all.length)
+        return Reading(text: all.substring(with: part)) { [weak self] range in
+            guard let self, let layout = layoutManager else { return }
+            let length = (string as NSString).length
+            layout.removeTemporaryAttribute(.backgroundColor,
+                                            forCharacterRange: NSRange(location: 0, length: length))
+            guard let range else { return }
+            let word = NSRange(location: part.location + range.location, length: range.length)
+            // the text may have been edited since reading began
+            guard NSMaxRange(word) <= length else { return }
+            layout.addTemporaryAttribute(.backgroundColor, value: NSColor.findHighlightColor.withAlphaComponent(0.5),
+                                         forCharacterRange: word)
+            scrollRangeToVisible(word)
+        }
+    }
 }
 
 /// runs the work once resizing stops. restoring a place into a pane still being sized lands elsewhere.

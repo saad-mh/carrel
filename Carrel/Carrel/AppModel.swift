@@ -23,6 +23,7 @@ final class AppModel {
     @ObservationIgnored let pdfs = NSMapTable<NSString, PDFFile>.strongToWeakObjects()
     @ObservationIgnored let pdfStore: PDFStore
     let vault: VaultModel
+    let speaker = Speaker()
     /// the ⌘K sheet is up.
     var switching = false
 
@@ -68,6 +69,7 @@ final class AppModel {
             url.stopAccessingSecurityScopedResource()
             urls[id] = nil
         }
+        if let tab = speaker.tab, !open.contains(tab) { speaker.stop() }
         releaseNotes(keeping: layout.panes.flatMap(\.tabs).map(\.path))
         save()
     }
@@ -142,6 +144,15 @@ final class AppModel {
     }
 
     var focusedViewer: DocumentViewer? { quickViewer() ?? layout.focusedPane.active.flatMap { live[$0] } }
+
+    func readAloud() {
+        guard let viewer = focusedViewer else { return NSSound.beep() }
+        let tab = live.first { $0.value === viewer }?.key
+        viewer.reading { [speaker] reading in
+            if let reading, speaker.read(reading, tab: tab) { return }
+            NSSound.beep()
+        }
+    }
 
     // MARK: - files
 

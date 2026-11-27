@@ -65,6 +65,8 @@ final class TextViewer: DocumentViewer {
         applyFont()
     }
 
+    func reading(_ done: @escaping (Reading?) -> Void) { done(textView.reading) }
+
     func find() {
         let item = NSMenuItem()
         item.tag = NSTextFinder.Action.showFindInterface.rawValue
