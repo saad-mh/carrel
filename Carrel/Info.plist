@@ -22,6 +22,7 @@
 				<string>public.html</string>
 				<string>org.openxmlformats.wordprocessingml.document</string>
 				<string>org.openxmlformats.spreadsheetml.sheet</string>
+				<string>org.openxmlformats.presentationml.presentation</string>
 			</array>
 		</dict>
 	</array>

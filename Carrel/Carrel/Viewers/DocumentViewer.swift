@@ -74,6 +74,9 @@ struct ViewerHost: View {
         if SheetViewer.extensions.contains(url.pathExtension.lowercased()) {
             return SheetViewer(url: url, state: state)
         }
+        if SlideViewer.extensions.contains(url.pathExtension.lowercased()) {
+            return SlideViewer(url: url, state: state)
+        }
         do {
             // markdown and plain text are edited; other text is only read
             if ["md", "markdown", "mdown", "txt"].contains(url.pathExtension.lowercased()) {
