@@ -3,9 +3,12 @@
 a quiet study workspace for macos. pdfs, word, powerpoint, excel, markdown and notes, side by side in one window. free, offline, open source.
 
 ## status
-early. reading works: pdfs, images and plain text in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. the rest of the list below is [planned](docs/plan.md).
+early. reading works: pdfs, images and text in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. markdown and plain text can be edited, with a reading view for markdown. the rest of the list below is [planned](docs/plan.md).
 
 saving writes annotations into the pdf. carrel keeps a hidden copy of the original, which the file menu can restore, show or delete.
+
+## notes
+⌘N starts a note, and ⌥space starts one from any app while carrel is running. both go in a `Notes` folder inside a folder you choose, named after their first line. notes save as you type. pasted images go to `assets` beside them.
 
 ## what it will do
 - read and annotate pdfs, saved into the file
@@ -17,10 +20,11 @@ saving writes annotations into the pdf. carrel keeps a hidden copy of the origin
 macos 27 first. macos 14 and later supported.
 
 ## build
-open `Carrel/Carrel.xcodeproj` in xcode 27 and run. no dependencies to install.
+open `Carrel/Carrel.xcodeproj` in xcode 27 and run. xcode fetches [swift-markdown](https://github.com/swiftlang/swift-markdown) (apache-2.0) and [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (mit) on first build.
 
 ```sh
 swift test --package-path Packages/CarrelServices
+swift test --package-path Packages/CarrelEngines
 ```
 
 ## credit
