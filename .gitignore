@@ -19,3 +19,6 @@ build/
 .build/
 .swiftpm/
 *.xcuserstate
+
+# counted up by each build
+.build-number

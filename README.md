@@ -26,6 +26,8 @@ macos 27 first. macos 14 and later supported.
 ## build
 open `Carrel/Carrel.xcodeproj` in xcode 27 and run. xcode fetches [swift-markdown](https://github.com/swiftlang/swift-markdown) (apache-2.0) and [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) (mit) on first build.
 
+each build raises the version by 0.0.1, counted locally in `Carrel/.build-number`.
+
 ```sh
 swift test --package-path Packages/CarrelServices
 swift test --package-path Packages/CarrelEngines

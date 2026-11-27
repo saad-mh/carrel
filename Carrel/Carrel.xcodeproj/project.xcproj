@@ -45,6 +45,14 @@
         "compile-sources",
         "frameworks",
         "resources",
+        {
+          "kind": "script",
+          "name": "Number the build",
+          "shell": "/bin/sh",
+          "script": "f=\"$SRCROOT/.build-number\"\nn=$(( $(cat \"$f\" 2>/dev/null) + 1 ))\necho \"$n\" > \"$f\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString 0.0.$n\" -c \"Set :CFBundleVersion $n\" \"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"\n",
+          "input-paths": [ "$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)" ],
+          "run-on-every-build": true,
+        },
       ],
       "package-product-members": [
         {
@@ -72,6 +80,7 @@
         "ENABLE_HARDENED_RUNTIME": "YES",
         "ENABLE_OUTGOING_NETWORK_CONNECTIONS": "YES",
         "ENABLE_PREVIEWS": "YES",
+        "ENABLE_USER_SCRIPT_SANDBOXING": "NO",
         "ENABLE_USER_SELECTED_FILES": "readwrite",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_FILE": "Info.plist",
@@ -80,7 +89,7 @@
           "$(inherited)",
           "@executable_path/../Frameworks",
         ],
-        "MARKETING_VERSION": "1.0",
+        "MARKETING_VERSION": "0.0.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "app.saadm.Carrel",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "REGISTER_APP_GROUPS": "YES",
