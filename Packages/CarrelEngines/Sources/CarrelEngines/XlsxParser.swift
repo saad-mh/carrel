@@ -93,9 +93,11 @@ struct XlsxParser {
         guard let hex, hex.count == 6, let value = Int(hex, radix: 16) else { return nil }
         // tint lightens towards white, or darkens towards black when negative
         let tint = max(-1, min(1, node["tint"].flatMap { Double($0) } ?? 0))
-        let mixed = [value >> 16, value >> 8 & 0xFF, value & 0xFF].map { channel in
-            Int((tint > 0 ? Double(channel) + (255 - Double(channel)) * tint
-                : Double(channel) * (1 + tint)).rounded())
+        // spelled out in steps: older compilers give up on it as one expression
+        let mixed = [value >> 16, value >> 8 & 0xFF, value & 0xFF].map { (channel: Int) -> Int in
+            let level = Double(channel)
+            let tinted: Double = tint > 0 ? level + (255 - level) * tint : level * (1 + tint)
+            return Int(tinted.rounded())
         }
         return String(format: "%02X%02X%02X", mixed[0], mixed[1], mixed[2])
     }
