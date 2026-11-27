@@ -10,6 +10,22 @@ import AppKit
 import CarrelServices
 import SwiftUI
 
+/// the sidebar beside the workspace.
+struct MainView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        NavigationSplitView {
+            SidebarView(model: model)
+                .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 400)
+        } detail: {
+            WorkspaceView(model: model)
+                .frame(minWidth: 640, minHeight: 420)
+        }
+        .sheet(isPresented: $model.switching) { QuickSwitcher(model: model) }
+    }
+}
+
 /// draws the layout tree as nested `NSSplitView`s.
 struct WorkspaceView: NSViewControllerRepresentable {
     let model: AppModel

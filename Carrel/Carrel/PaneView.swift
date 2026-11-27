@@ -91,6 +91,12 @@ private struct TabBar: View {
                     .background(tab.id == pane.active ? Color.primary.opacity(0.1) : .clear,
                                 in: RoundedRectangle(cornerRadius: 6))
                     .help(tab.path)
+                    .contextMenu {
+                        let url = URL(fileURLWithPath: tab.path)
+                        Button(model.vault.isPinned(url) ? "Unpin" : "Pin") {
+                            model.vault.togglePin(model.url(for: tab))
+                        }
+                    }
                     .onDrag { NSItemProvider(object: (PaneDrop.prefix + tab.id.uuidString) as NSString) }
                 }
             }

@@ -14,11 +14,15 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) { AboutButton() }
+        SidebarCommands()
         CommandGroup(replacing: .newItem) {
             Button("New Note") { model.newNote() }
                 .keyboardShortcut("n")
             Button("Open…") { model.choose() }
                 .keyboardShortcut("o")
+            Button("Quick Open…") { model.switching = true }
+                .keyboardShortcut("k")
+            Button("Add Folder…") { model.vault.choose() }
             Menu("Open Recent") {
                 ForEach(model.recents, id: \.self) { url in
                     Button(url.lastPathComponent) { model.open([url]) }

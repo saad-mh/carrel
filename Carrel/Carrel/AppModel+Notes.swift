@@ -25,7 +25,7 @@ extension AppModel {
         let file = try NoteFile(url: url, directory: directory)
         // an atomic save makes a new file on disk
         file.onSave = { [weak self] file in self?.refreshBookmarks(file.url) }
-        if let root = notesRoot,
+        if let root = notesFolder,
            Self.key(url.deletingLastPathComponent()) == Self.key(root.appending(path: "Notes")) {
             file.onRename = { [weak self] in self?.renamed($0, to: $1) }
         }
@@ -51,6 +51,9 @@ extension AppModel {
     }
 
     // MARK: - the notes folder
+
+    /// the chosen folder, or else the first linked one.
+    var notesFolder: URL? { notesRoot ?? vault.folders.lazy.compactMap(\.url).first }
 
     /// the folder chosen for notes, with sandbox access held while carrel runs.
     static func restoreNotesFolder() -> URL? {
@@ -90,10 +93,11 @@ extension AppModel {
     /// a new empty note in the notes folder, asking for the folder the first time.
     func createNote() -> URL? {
         if let root = notesRoot, !FileManager.default.fileExists(atPath: root.path) { notesRoot = nil }
-        guard let root = notesRoot ?? chooseNotesFolder() else { return nil }
+        guard let root = notesFolder ?? chooseNotesFolder() else { return nil }
         do {
             let url = try Note.create(in: root.appending(path: "Notes"))
             try note(url).wantsFocus = true
+            vault.rescan()
             return url
         } catch {
             NSAlert(error: error).runModal()
@@ -108,7 +112,7 @@ extension AppModel {
     /// saves a pasted image into the notes folder. nil for notes kept elsewhere,
     /// where a link into the folder would break as soon as either moved.
     func addImage(_ data: Data, ext: String, to file: NoteFile) -> String? {
-        guard let root = notesRoot, Self.key(file.url).hasPrefix(Self.key(root) + "/") else {
+        guard let root = notesFolder, Self.key(file.url).hasPrefix(Self.key(root) + "/") else {
             let alert = NSAlert()
             alert.messageText = "Images can't be pasted into this note"
             alert.informativeText = "Pasted images are kept with notes in your notes folder."

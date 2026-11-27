@@ -16,8 +16,7 @@ struct CarrelApp: App {
 
     var body: some Scene {
         Window("Carrel", id: "main") {
-            WorkspaceView(model: delegate.model)
-                .frame(minWidth: 640, minHeight: 420)
+            MainView(model: delegate.model)
         }
         .commands { AppCommands(model: delegate.model) }
         Settings { SettingsView(model: delegate.model) }
@@ -35,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let quickNote = quickNote
         KeyboardShortcuts.onKeyDown(for: .quickNote) { quickNote.toggle() }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        model.vault.rescan()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

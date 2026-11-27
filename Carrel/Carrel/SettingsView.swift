@@ -23,8 +23,8 @@ struct SettingsView: View {
 
             KeyboardShortcuts.Recorder("Quick Note shortcut:", name: .quickNote)
             LabeledContent("Notes folder:") {
-                Text(model.notesRoot?.lastPathComponent ?? "Not chosen")
-                    .help(model.notesRoot?.path ?? "")
+                Text(model.notesFolder?.lastPathComponent ?? "Not chosen")
+                    .help(model.notesFolder?.path ?? "")
                 Button("Choose…") { model.chooseNotesFolder() }
             }
         }

@@ -22,6 +22,9 @@ final class AppModel {
 
     @ObservationIgnored let pdfs = NSMapTable<NSString, PDFFile>.strongToWeakObjects()
     @ObservationIgnored let pdfStore: PDFStore
+    let vault: VaultModel
+    /// the ⌘K sheet is up.
+    var switching = false
 
     /// notes being edited, by path.
     var notes: [String: NoteFile] = [:]
@@ -44,6 +47,7 @@ final class AppModel {
         self.store = store
         self.directory = directory
         pdfStore = PDFStore(directory: directory)
+        vault = VaultModel(directory: directory)
         let restored = store.load()
         layout = restored ?? Layout()
         saved = restored
@@ -94,6 +98,11 @@ final class AppModel {
         let tab = makeTab(url)
         change { $0.split(pane, edge: edge, with: tab) }
         noteRecent(url)
+    }
+
+    /// a file picked in the sidebar or the switcher.
+    func openFromVault(_ url: URL) {
+        vault.access(url) { open([$0]) }
     }
 
     func choose() {
@@ -174,6 +183,7 @@ final class AppModel {
             layout.relocate(tab.id, to: url.path)
         }
         refreshBookmarks(url)
+        vault.relocate(path, to: url)
     }
 
     func reload(_ url: URL) {
