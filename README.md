@@ -1,9 +1,9 @@
 # carrel
 
-a quiet study workspace for macos. pdfs, word, powerpoint, excel, markdown and notes, side by side in one window. free, offline, open source.
+a quiet study workspace for macos. pdfs, word, powerpoint, excel, markdown, notes and web pages, side by side in one window. free, offline, open source.
 
 ## status
-early. reading works: pdfs, word documents, spreadsheets, presentations, images and text in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. markdown and plain text can be edited, and markdown opens formatted, with ⇧⌘E to switch to its source. the rest of the list below is [planned](docs/plan.md).
+early. reading works: pdfs, word documents, spreadsheets, presentations, images, text and web pages in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. markdown and plain text can be edited, and markdown opens formatted, with ⇧⌘E to switch to its source. the rest of the list below is [planned](docs/plan.md).
 
 saving writes annotations into the pdf. carrel keeps a hidden copy of the original, which the file menu can restore, show or delete.
 
@@ -15,6 +15,9 @@ pptx slides are drawn one at a time beside thumbnails and speaker notes, with fi
 
 ## folders
 add folders to the sidebar to browse them as trees. ⌘K finds a file by a few letters of its name or path, and anything can be pinned from its tab or sidebar row. carrel keeps only an index of file names, and rescans when you come back to it. removing a folder leaves its files alone.
+
+## web
+links in pdfs, word documents and markdown open in a web tab beside them. ⌘T opens a blank one, and words typed as an address are searched with duckduckgo. downloads are saved where you choose, and pages can be bookmarked to the sidebar. known ad and tracker hosts are blocked, which settings can turn off.
 
 ## notes
 ⌘N starts a note, and ⌥space starts one from any app while carrel is running. both go in a `Notes` folder inside a folder you choose, or else the first one in the sidebar, named after their first line. notes save as you type. pasted images go to `assets` beside them.
