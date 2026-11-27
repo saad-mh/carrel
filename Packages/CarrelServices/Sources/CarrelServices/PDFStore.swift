@@ -16,9 +16,12 @@ public struct Mark: Codable, Equatable, Sendable {
     public var lineWidth: Double
     public var text: String?
     public var author: String?
+    /// a note whose text shows only on hover
+    public var minimized: Bool?
 
     public init(page: Int, type: String, bounds: [Double], color: [Double], quads: [Double] = [],
-                strokes: [[Double]] = [], lineWidth: Double = 1, text: String? = nil, author: String? = nil) {
+                strokes: [[Double]] = [], lineWidth: Double = 1, text: String? = nil, author: String? = nil,
+                minimized: Bool? = nil) {
         self.page = page
         self.type = type
         self.bounds = bounds
@@ -28,6 +31,7 @@ public struct Mark: Codable, Equatable, Sendable {
         self.lineWidth = lineWidth
         self.text = text
         self.author = author
+        self.minimized = minimized
     }
 }
 

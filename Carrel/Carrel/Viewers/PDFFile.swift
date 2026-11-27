@@ -73,8 +73,12 @@ final class PDFFile {
         persist()
     }
 
-    func refresh(_ pages: [PDFPage]) {
-        for view in views.allObjects { pages.forEach(view.annotationsChanged) }
+    func refresh(_ pages: [PDFPage], notes: Bool = true) {
+        for view in views.allObjects {
+            pages.forEach(view.annotationsChanged)
+            // note bubbles are page drawing, which pdfkit only repeats when the view is dirty
+            if notes { view.needsDisplay = true }
+        }
     }
 
     /// writes the draft, so a forced quit loses nothing.
@@ -158,7 +162,8 @@ final class PDFFile {
             quads: (annotation.quadrilateralPoints ?? []).flatMap { [$0.pointValue.x, $0.pointValue.y] },
             strokes: (annotation.paths ?? []).map { Self.points($0) },
             lineWidth: Double(annotation.border?.lineWidth ?? 1),
-            text: annotation.contents, author: annotation.userName)
+            text: annotation.contents, author: annotation.userName,
+            minimized: annotation.isMinimized ? true : nil)
     }
 
     static func annotation(_ mark: Mark) -> PDFAnnotation? {
@@ -180,6 +185,7 @@ final class PDFFile {
         }
         annotation.contents = mark.text
         if let author = mark.author { annotation.userName = author }
+        if mark.minimized == true { annotation.isMinimized = true }
         return annotation
     }
 

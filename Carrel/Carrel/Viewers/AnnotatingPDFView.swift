@@ -87,11 +87,31 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
 
     // MARK: - notes
 
+    // pdfkit calls this off the main thread, whatever its header says: hence the one
+    // isolation warning on `super`. marking it main actor would hide a trap in swift 6.
+    nonisolated override func draw(_ page: PDFPage, to context: CGContext) {
+        super.draw(page, to: context)
+        context.saveGState()
+        page.transform(context, for: .cropBox)
+        page.annotations.compactMap { NoteBubble($0, on: page) }.forEach { $0.draw(in: context) }
+        context.restoreGState()
+    }
+
+    /// a copy replaces the note, so the change can be undone and saved.
+    @discardableResult
+    private func setMinimized(_ minimized: Bool, _ note: PDFAnnotation, on page: PDFPage) -> PDFAnnotation {
+        guard let copy = PDFFile.annotation(file.mark(note, page)) else { return note }
+        copy.isMinimized = minimized
+        file.apply(removing: [(note, page)], adding: [(copy, page)],
+                   name: minimized ? "Minimize Note" : "Show Note")
+        return copy
+    }
+
     private func edit(_ note: PDFAnnotation, on page: PDFPage) {
         popover?.close()
         var current = note
         var replaced = false
-        let editor = NoteEditor(text: note.contents ?? "") { [weak self] text in
+        let editor = NoteEditor(text: note.contents ?? "", shown: !note.isMinimized) { [weak self] text in
             guard let self else { return }
             // the first keystroke swaps in a copy, so one undo restores the old text.
             // a save in between makes the copy part of the file, so swap again.
@@ -101,7 +121,12 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
                 replaced = true
             }
             current.contents = text
+            file.refresh([page])
             file.persist()
+        } show: { [weak self] shown in
+            guard let self else { return }
+            current = setMinimized(!shown, current, on: page)
+            replaced = true
         } delete: { [weak self] in
             self?.popover?.close()
             self?.file.apply(removing: [(current, page)], name: "Delete Note")
@@ -132,7 +157,8 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
     private func annotation(at point: NSPoint) -> (PDFAnnotation, PDFPage)? {
         guard file.canAnnotate, let (point, page) = location(point),
               let found = page.annotations.last(where: {
-                  PDFFile.editable.contains($0.type ?? "") && $0.bounds.contains(point)
+                  PDFFile.editable.contains($0.type ?? "")
+                      && ($0.bounds.contains(point) || NoteBubble($0, on: page)?.frame.contains(point) == true)
               })
         else { return nil }
         return (found, page)
@@ -176,7 +202,7 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
         stroke.page.addAnnotation(preview)
         stroke.preview = preview
         self.stroke = stroke
-        file.refresh([stroke.page])
+        file.refresh([stroke.page], notes: false)
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -199,6 +225,9 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
         let menu = NSMenu()
         if found.type == "Text" {
             menu.addItem(ActionItem("Edit Note…") { [weak self] in self?.edit(found, on: page) })
+            menu.addItem(ActionItem(found.isMinimized ? "Always Show Note" : "Minimize Note") { [weak self] in
+                self?.setMinimized(!found.isMinimized, found, on: page)
+            })
         }
         menu.addItem(ActionItem("Delete Annotation") { [weak self] in
             self?.file.apply(removing: [(found, page)], name: "Delete Annotation")
@@ -223,7 +252,9 @@ private final class ActionItem: NSMenuItem {
 
 private struct NoteEditor: View {
     @State var text: String
+    @State var shown: Bool
     let changed: (String) -> Void
+    let show: (Bool) -> Void
     let delete: () -> Void
     @FocusState private var focused: Bool
 
@@ -233,10 +264,17 @@ private struct NoteEditor: View {
                 .focused($focused)
                 .frame(width: 220, height: 110)
                 .accessibilityLabel("Note text")
-            Button("Delete Note", role: .destructive, action: delete)
+            HStack {
+                Toggle("Show on page", isOn: $shown)
+                    .fixedSize()
+                Spacer()
+                Button("Delete Note", role: .destructive, action: delete)
+            }
+            .frame(width: 220)
         }
         .padding(8)
         .onChange(of: text) { changed(text) }
+        .onChange(of: shown) { show(shown) }
         .onAppear { focused = true }
     }
 }
