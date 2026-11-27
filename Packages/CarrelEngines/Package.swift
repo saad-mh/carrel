@@ -6,8 +6,9 @@ let package = Package(
     name: "CarrelEngines",
     platforms: [.macOS(.v14)],
     products: [.library(name: "CarrelEngines", targets: ["CarrelEngines"])],
+    dependencies: [.package(url: "https://github.com/swiftlang/swift-markdown", from: "0.9.0")],
     targets: [
-        .target(name: "CarrelEngines"),
+        .target(name: "CarrelEngines", dependencies: [.product(name: "Markdown", package: "swift-markdown")]),
         .testTarget(name: "CarrelEnginesTests", dependencies: ["CarrelEngines"]),
     ]
 )
