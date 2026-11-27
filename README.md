@@ -3,18 +3,20 @@
 a quiet study workspace for macos. pdfs, word, powerpoint, excel, markdown and notes, side by side in one window. free, offline, open source.
 
 ## status
-early. reading works: pdfs, word documents, images and text in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. markdown and plain text can be edited, and markdown opens formatted, with ⇧⌘E to switch to its source. the rest of the list below is [planned](docs/plan.md).
+early. reading works: pdfs, word documents, spreadsheets, images and text in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. markdown and plain text can be edited, and markdown opens formatted, with ⇧⌘E to switch to its source. the rest of the list below is [planned](docs/plan.md).
 
 saving writes annotations into the pdf. carrel keeps a hidden copy of the original, which the file menu can restore, show or delete.
 
 word documents open in carrel's own reading view, which shows content rather than page layout. what it can't draw, such as charts and equations, is marked where it was. headers and footers are left out.
+
+xlsx, csv and tsv open as a read-only grid with sheet tabs, frozen panes, copy and find. formulas show the result the file last saved. charts and conditional formatting are left out.
 
 ## notes
 ⌘N starts a note, and ⌥space starts one from any app while carrel is running. both go in a `Notes` folder inside a folder you choose, named after their first line. notes save as you type. pasted images go to `assets` beside them.
 
 ## what it will do
 - read and annotate pdfs, saved into the file
-- open docx, xlsx, pptx, csv, markdown and images natively
+- open pptx natively
 - split panes with tabs, up to four
 - quick notes, quick switcher, read aloud
 
