@@ -71,6 +71,9 @@ struct ViewerHost: View {
         if ["docx", "docm", "dotx", "dotm"].contains(url.pathExtension.lowercased()) {
             return DocxViewer(url: url, state: state)
         }
+        if SheetViewer.extensions.contains(url.pathExtension.lowercased()) {
+            return SheetViewer(url: url, state: state)
+        }
         do {
             // markdown and plain text are edited; other text is only read
             if ["md", "markdown", "mdown", "txt"].contains(url.pathExtension.lowercased()) {
