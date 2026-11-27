@@ -28,6 +28,7 @@ final class AppModel {
     @ObservationIgnored private var urls: [UUID: URL] = [:]
     @ObservationIgnored private var saved: Layout?
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored weak var window: NSWindow?
     @ObservationIgnored private let store: SessionStore
 
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "Carrel")) {
@@ -104,6 +105,10 @@ final class AppModel {
     }
 
     func closeFocused() {
+        // in another window, such as settings, close that instead of a tab behind it
+        if let key = NSApp.keyWindow, let window, key !== window, key.styleMask.contains(.closable) {
+            return key.performClose(nil)
+        }
         let pane = layout.focusedPane
         if let tab = pane.active {
             close(tab)

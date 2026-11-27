@@ -19,6 +19,7 @@ struct CarrelApp: App {
                 .frame(minWidth: 640, minHeight: 420)
         }
         .commands { AppCommands(model: delegate.model) }
+        Settings { SettingsView() }
     }
 }
 

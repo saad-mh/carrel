@@ -44,6 +44,7 @@ final class SplitTreeController: NSViewController {
 
     override func viewDidAppear() {
         super.viewDidAppear()
+        model.window = view.window
         // closing the window quits; ask about unsaved changes while the window is still there
         let close = view.window?.standardWindowButton(.closeButton)
         close?.target = NSApp
