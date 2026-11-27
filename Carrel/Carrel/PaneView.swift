@@ -69,18 +69,12 @@ private struct TabBar: View {
             HStack(spacing: 2) {
                 ForEach(pane.tabs) { tab in
                     let name = URL(fileURLWithPath: tab.path).lastPathComponent
+                    let unsaved = model.unsavedFile(at: tab.path) != nil
                     HStack(spacing: 4) {
-                        Button(model.unsavedFile(at: tab.path) == nil ? name : "• \(name)") {
-                            model.change { $0.activate(tab.id) }
-                        }
-                            .accessibilityValue(model.unsavedFile(at: tab.path) == nil ? "" : "Unsaved changes")
+                        Button(name) { model.change { $0.activate(tab.id) } }
+                            .accessibilityValue(unsaved ? "Unsaved changes" : "")
                             .accessibilityAddTraits(tab.id == pane.active ? .isSelected : [])
-                        Button {
-                            model.close(tab.id)
-                        } label: {
-                            Image(systemName: "xmark").font(.caption2)
-                        }
-                        .accessibilityLabel("Close \(name)")
+                        CloseButton(name: name, unsaved: unsaved) { model.close(tab.id) }
                     }
                     .buttonStyle(.plain)
                     .lineLimit(1)
@@ -96,6 +90,27 @@ private struct TabBar: View {
         }
         .frame(height: 32)
         .background(focused ? Color.accentColor.opacity(0.12) : .clear)
+    }
+}
+
+/// a dot while there are unsaved changes, a cross under the pointer.
+private struct CloseButton: View {
+    let name: String
+    let unsaved: Bool
+    let close: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: close) {
+            Image(systemName: unsaved && !hovering ? "circle.fill" : "xmark")
+                .font(.caption2)
+                // same size either way, so the tab doesn't shift
+                .frame(width: 12, height: 12)
+                .contentShape(Rectangle())
+        }
+        .onHover { hovering = $0 }
+        .accessibilityLabel("Close \(name)")
     }
 }
 
