@@ -13,14 +13,9 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            // shortcut: stands in until there is an app icon
-            Image(systemName: "books.vertical.fill")
-                .font(.system(size: 42))
-                .foregroundStyle(.white)
-                .frame(width: 92, height: 92)
-                .background(LinearGradient(colors: [.indigo, .teal], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .frame(width: 112, height: 112)
                 .accessibilityHidden(true)
 
             VStack(spacing: 6) {
