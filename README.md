@@ -13,13 +13,16 @@ xlsx, csv and tsv open as a read-only grid with sheet tabs, frozen panes, copy a
 
 pptx slides are drawn one at a time beside thumbnails and speaker notes, with find and copy. charts, smartart, video and animations are left out. office fonts that macos lacks are substituted, so lines may break differently.
 
+## folders
+add folders to the sidebar to browse them as trees. ⌘K finds a file by a few letters of its name or path, and anything can be pinned from its tab or sidebar row. carrel keeps only an index of file names, and rescans when you come back to it. removing a folder leaves its files alone.
+
 ## notes
-⌘N starts a note, and ⌥space starts one from any app while carrel is running. both go in a `Notes` folder inside a folder you choose, named after their first line. notes save as you type. pasted images go to `assets` beside them.
+⌘N starts a note, and ⌥space starts one from any app while carrel is running. both go in a `Notes` folder inside a folder you choose, or else the first one in the sidebar, named after their first line. notes save as you type. pasted images go to `assets` beside them.
 
 ## what it will do
 - read and annotate pdfs, saved into the file
 - split panes with tabs, up to four
-- quick notes, quick switcher, read aloud
+- quick notes, read aloud
 
 ## requirements
 macos 27 first. macos 14 and later supported.
