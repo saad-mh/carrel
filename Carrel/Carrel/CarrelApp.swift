@@ -21,6 +21,10 @@ struct CarrelApp: App {
         }
         .commands { AppCommands(model: delegate.model) }
         Settings { SettingsView(model: delegate.model) }
+        Window("About Carrel", id: "about") { AboutView() }
+            .windowStyle(.hiddenTitleBar)
+            .windowResizability(.contentSize)
+            .commandsRemoved()
     }
 }
 
