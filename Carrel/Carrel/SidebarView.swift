@@ -32,6 +32,11 @@ struct SidebarView: View {
                         }
                     }
                 }
+                if !model.bookmarks.isEmpty {
+                    Section("Bookmarks") {
+                        ForEach(model.bookmarks, id: \.url) { BookmarkRow(model: model, bookmark: $0) }
+                    }
+                }
                 Section("Folders") {
                     ForEach(vault.folders) { folder in
                         FolderRows(model: model, folder: folder)
@@ -47,6 +52,25 @@ struct SidebarView: View {
                 .padding(8)
                 // rows scroll underneath
                 .background(.bar)
+        }
+    }
+}
+
+private struct BookmarkRow: View {
+    let model: AppModel
+    let bookmark: Bookmark
+
+    var body: some View {
+        Button { URL(string: bookmark.url).map { model.openWeb($0) } } label: {
+            Label(bookmark.title, systemImage: "globe")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(bookmark.url)
+        .contextMenu {
+            Button("Remove Bookmark") { URL(string: bookmark.url).map { model.toggleBookmark($0, title: "") } }
         }
     }
 }

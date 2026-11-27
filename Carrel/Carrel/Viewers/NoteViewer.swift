@@ -14,7 +14,7 @@ import WebKit
 
 /// a markdown or plain text editor, with a reading view for markdown.
 @Observable
-final class NoteViewer: NSObject, DocumentViewer, NSTextViewDelegate {
+final class NoteViewer: NSObject, DocumentViewer, LinkSource, NSTextViewDelegate {
     @ObservationIgnored let file: NoteFile
     @ObservationIgnored let isMarkdown: Bool
     private(set) var isReading = false
@@ -22,7 +22,13 @@ final class NoteViewer: NSObject, DocumentViewer, NSTextViewDelegate {
     @ObservationIgnored let textView: EditorTextView
     @ObservationIgnored let scroll = NSScrollView()
     @ObservationIgnored private let layoutManager = NSLayoutManager()
-    @ObservationIgnored private(set) lazy var reader = ReadingView()
+    @ObservationIgnored var onLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    @ObservationIgnored private(set) lazy var reader = {
+        let reader = ReadingView()
+        // read late: the workspace sets it after the note has rendered
+        reader.onLink = { [weak self] in self?.onLink($0) }
+        return reader
+    }()
     @ObservationIgnored private var pending: ViewState?
     @ObservationIgnored private let settle = Settle()
     @ObservationIgnored private let rerender = Settle()

@@ -75,7 +75,8 @@ private struct TabBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
                 ForEach(pane.tabs) { tab in
-                    let name = URL(fileURLWithPath: tab.path).lastPathComponent
+                    let name = tab.web.map { tab.view.title ?? $0.host() ?? "New Tab" }
+                        ?? URL(fileURLWithPath: tab.path).lastPathComponent
                     let unsaved = model.unsavedFile(at: tab.path) != nil
                         || model.openNote(at: tab.path)?.problem != nil
                     HStack(spacing: 4) {
@@ -92,9 +93,18 @@ private struct TabBar: View {
                                 in: RoundedRectangle(cornerRadius: 6))
                     .help(tab.path)
                     .contextMenu {
-                        let url = URL(fileURLWithPath: tab.path)
-                        Button(model.vault.isPinned(url) ? "Unpin" : "Pin") {
-                            model.vault.togglePin(model.url(for: tab))
+                        if let page = tab.web {
+                            Button(model.isBookmarked(page) ? "Remove Bookmark" : "Bookmark") {
+                                model.toggleBookmark(page, title: name)
+                            }
+                            .disabled(page.scheme == "about")
+                            Button("Open in Default Browser") { NSWorkspace.shared.open(page) }
+                                .disabled(page.scheme == "about")
+                        } else {
+                            let url = URL(fileURLWithPath: tab.path)
+                            Button(model.vault.isPinned(url) ? "Unpin" : "Pin") {
+                                model.vault.togglePin(model.url(for: tab))
+                            }
                         }
                     }
                     .onDrag { NSItemProvider(object: (PaneDrop.prefix + tab.id.uuidString) as NSString) }

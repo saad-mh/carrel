@@ -8,6 +8,7 @@
 
 import CarrelServices
 import SwiftUI
+import WebKit
 
 struct AppCommands: Commands {
     let model: AppModel
@@ -105,6 +106,22 @@ struct AppCommands: Commands {
             Divider()
             SpeedPicker(speaker: model.speaker)
         }
+        CommandMenu("Web") {
+            Button("New Web Tab") { model.newWebTab() }
+                .keyboardShortcut("t")
+            Button("Open Address") { web?.editAddress() }
+                .keyboardShortcut("l")
+            Divider()
+            Button("Back") { web?.view.goBack() }
+                .keyboardShortcut("[")
+            Button("Forward") { web?.view.goForward() }
+                .keyboardShortcut("]")
+            Button("Reload Page") { web?.reload() }
+                .keyboardShortcut("r")
+            Divider()
+            Button("Bookmark Page") { web?.toggleBookmark() }
+                .keyboardShortcut("d")
+        }
         CommandMenu("Layout") {
             Button("Split Pane") {
                 model.change { $0.split($0.focused, edge: .right) }
@@ -125,6 +142,7 @@ struct AppCommands: Commands {
 
     private var pdf: PDFViewer? { model.focusedViewer as? PDFViewer }
     private var note: NoteViewer? { model.focusedViewer as? NoteViewer }
+    private var web: WebViewer? { model.focusedViewer as? WebViewer }
 
     private func arm(_ tool: Tool) {
         guard let view = pdf?.view, view.file.canAnnotate else { return }

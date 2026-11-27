@@ -13,6 +13,20 @@ import UniformTypeIdentifiers
 
 enum Zoom { case `in`, out, actual, fit }
 
+/// a viewer whose document holds links to the web.
+protocol LinkSource: AnyObject {
+    var onLink: (URL) -> Void { get set }
+}
+
+/// web links go where the viewer says and mail to the mail app. a document may not open anything else.
+func follow(_ link: URL, web: (URL) -> Void) {
+    switch link.scheme?.lowercased() {
+    case "http", "https": web(link)
+    case "mailto": NSWorkspace.shared.open(link)
+    default: break
+    }
+}
+
 /// what every document type offers the workspace.
 protocol DocumentViewer: AnyObject {
     var body: AnyView { get }
@@ -73,13 +87,19 @@ struct ViewerHost: View {
             if let viewer { viewer.body } else { Color.clear }
         }
         .onAppear {
-            let current = viewer ?? Self.make(model.url(for: tab), state: tab.view, model: model)
+            let current = viewer ?? (tab.web != nil
+                ? WebViewer(tab: tab, model: model)
+                : Self.make(model.url(for: tab), state: tab.view, model: model))
+            (current as? LinkSource)?.onLink = { [model, id = tab.id] in model.openLink($0, from: id) }
             viewer = current
             model.live[tab.id] = current
         }
         .onDisappear {
             // the tab may already have a newer viewer in another pane
             if let viewer, model.live[tab.id] === viewer { model.live[tab.id] = nil }
+            if let history = (viewer as? WebViewer)?.history, model.layout.tab(tab.id) != nil {
+                model.history[tab.id] = history
+            }
         }
     }
 

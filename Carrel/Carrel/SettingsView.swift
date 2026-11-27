@@ -12,6 +12,7 @@ import SwiftUI
 struct SettingsView: View {
     let model: AppModel
     @AppStorage(NoteColor.defaultKey) private var noteColor = ""
+    @AppStorage(ContentBlocker.key) private var blocking = true
 
     var body: some View {
         Form {
@@ -27,6 +28,7 @@ struct SettingsView: View {
                     .help(model.notesFolder?.path ?? "")
                 Button("Choose…") { model.chooseNotesFolder() }
             }
+            Toggle("Block ads and trackers in new web tabs", isOn: $blocking)
         }
         .padding(20)
         .frame(width: 400)

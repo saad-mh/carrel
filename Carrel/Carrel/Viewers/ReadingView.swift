@@ -16,6 +16,7 @@ final class ReadingView: NSObject, WKNavigationDelegate {
     let view: WKWebView
     /// how far down the page is. kept here because asking the page is asynchronous.
     private(set) var scrollY = 0.0
+    var onLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     override init() {
         let configuration = WKWebViewConfiguration()
@@ -101,10 +102,8 @@ final class ReadingView: NSObject, WKNavigationDelegate {
         if action.navigationType != .linkActivated || action.request.url?.scheme == "about" {
             return decisionHandler(.allow)
         }
-        // links leave for the browser; the page never navigates
-        if let url = action.request.url, ["http", "https", "mailto"].contains(url.scheme) {
-            NSWorkspace.shared.open(url)
-        }
+        // links leave for a web tab or another app; this page never navigates
+        if let url = action.request.url { follow(url, web: onLink) }
         decisionHandler(.cancel)
     }
 

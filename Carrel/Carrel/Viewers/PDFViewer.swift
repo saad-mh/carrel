@@ -12,7 +12,7 @@ import PDFKit
 import SwiftUI
 
 @Observable
-final class PDFViewer: DocumentViewer {
+final class PDFViewer: DocumentViewer, LinkSource {
     fileprivate struct Entry: Identifiable {
         let id = UUID()
         let outline: PDFOutline
@@ -20,6 +20,10 @@ final class PDFViewer: DocumentViewer {
     }
 
     @ObservationIgnored let view: AnnotatingPDFView
+    var onLink: (URL) -> Void {
+        get { view.onLink }
+        set { view.onLink = newValue }
+    }
     @ObservationIgnored let file: PDFFile
     @ObservationIgnored private var document: PDFDocument { file.document }
     /// the saved place, until the view has a size and can go there.

@@ -14,7 +14,12 @@ import WebKit
 
 /// a word document in the reading view, parsed off the main thread.
 @Observable
-final class DocxViewer: DocumentViewer {
+final class DocxViewer: DocumentViewer, LinkSource {
+    var onLink: (URL) -> Void {
+        get { reader.onLink }
+        set { reader.onLink = newValue }
+    }
+
     let url: URL
     private(set) var isLoading = true
     private(set) var problem: String?

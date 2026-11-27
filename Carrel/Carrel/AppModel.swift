@@ -27,6 +27,12 @@ final class AppModel {
     /// the ⌘K sheet is up.
     var switching = false
 
+    var bookmarks: [Bookmark]
+    let downloads = Downloads()
+    /// back and forward history of web tabs that are not on screen.
+    @ObservationIgnored var history: [UUID: Any] = [:]
+    @ObservationIgnored let bookmarkStore: BookmarkStore
+
     /// notes being edited, by path.
     var notes: [String: NoteFile] = [:]
     var notesRoot = AppModel.restoreNotesFolder()
@@ -49,9 +55,12 @@ final class AppModel {
         self.directory = directory
         pdfStore = PDFStore(directory: directory)
         vault = VaultModel(directory: directory)
+        bookmarkStore = BookmarkStore(url: directory.appending(path: "bookmarks.json"))
+        bookmarks = bookmarkStore.load()
         let restored = store.load()
         layout = restored ?? Layout()
         saved = restored
+        downloads.open = { [weak self] in self?.open([$0]) }
         // a crash or forced quit loses a few seconds of scrolling at most
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.save() }
@@ -69,6 +78,7 @@ final class AppModel {
             url.stopAccessingSecurityScopedResource()
             urls[id] = nil
         }
+        history = history.filter { open.contains($0.key) }
         if let tab = speaker.tab, !open.contains(tab) { speaker.stop() }
         releaseNotes(keeping: layout.panes.flatMap(\.tabs).map(\.path))
         save()
@@ -78,6 +88,11 @@ final class AppModel {
     func setRatios(_ ratios: [Double], for split: UUID) {
         var next = layout
         next.setRatios(ratios, for: split)
+        if next != layout { layout = next }
+    }
+
+    /// a change within a tab: nothing opens, closes or moves.
+    func update(_ next: Layout) {
         if next != layout { layout = next }
     }
 

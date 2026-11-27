@@ -38,6 +38,8 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         }
     }
     var onTool: (Tool?) -> Void = { _ in }
+    var onLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    private let links = LinkDelegate()
 
     private var stroke: (page: PDFPage, points: [NSPoint], preview: PDFAnnotation?)?
     /// where a highlighter drag over text began
@@ -58,6 +60,8 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         // before the document, or the first pages get no overlay
         pageOverlayViewProvider = self
         document = file.document
+        links.view = self
+        delegate = links
         file.views.add(self)
         addTrackingArea(NSTrackingArea(
             rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
@@ -452,6 +456,17 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
 private extension NSView {
     var firstTextView: NSTextView? {
         self as? NSTextView ?? subviews.lazy.compactMap(\.firstTextView).first
+    }
+}
+
+/// apart from the view: pdfkit recurses without end when a view is its own delegate.
+private final class LinkDelegate: NSObject, PDFViewDelegate {
+    weak var view: AnnotatingPDFView?
+
+    // answering this stops pdfkit opening the link itself
+    func pdfViewWillClick(onLink sender: PDFView, with url: URL) {
+        guard let view else { return }
+        follow(url, web: view.onLink)
     }
 }
 
