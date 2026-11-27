@@ -14,6 +14,8 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            Button("New Note") { model.newNote() }
+                .keyboardShortcut("n")
             Button("Open…") { model.choose() }
                 .keyboardShortcut("o")
             Menu("Open Recent") {
@@ -26,7 +28,10 @@ struct AppCommands: Commands {
             }
         }
         CommandGroup(replacing: .saveItem) {
-            Button("Save") { if let file = pdf?.file { model.save(file) } }
+            Button("Save") {
+                if let file = pdf?.file { model.save(file) }
+                note?.file.flush()
+            }
                 .keyboardShortcut("s")
             Button("Save a Copy…") { if let file = pdf?.file { model.saveCopy(file) } }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
@@ -40,6 +45,8 @@ struct AppCommands: Commands {
         CommandGroup(after: .textEditing) {
             Button("Find…") { model.focusedViewer?.find() }
                 .keyboardShortcut("f")
+            Button("Find and Replace…") { note?.replace() }
+                .keyboardShortcut("f", modifiers: [.command, .option])
         }
         CommandGroup(before: .toolbar) {
             Button("Zoom In") { model.focusedViewer?.zoom(.in) }
@@ -51,6 +58,23 @@ struct AppCommands: Commands {
             Button("Zoom to Fit") { model.focusedViewer?.zoom(.fit) }
                 .keyboardShortcut("9")
             Divider()
+        }
+        CommandMenu("Format") {
+            Button("Bold") { note?.wrap("**") }
+                .keyboardShortcut("b")
+            Button("Italic") { note?.wrap("*") }
+                .keyboardShortcut("i")
+            Button("Link") { note?.link() }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+            Divider()
+            Button("Heading") { note?.prefix(.heading) }
+            Button("Bulleted List") { note?.prefix(.bullet) }
+            Button("Numbered List") { note?.prefix(.number) }
+            Button("Task List") { note?.prefix(.task) }
+            Button("Quote") { note?.prefix(.quote) }
+            Divider()
+            Button("Reading View") { note?.toggleReading() }
+                .keyboardShortcut("e", modifiers: [.command, .shift])
         }
         CommandMenu("Annotate") {
             Button("Highlight") { arm(.highlight) }
@@ -84,6 +108,7 @@ struct AppCommands: Commands {
     }
 
     private var pdf: PDFViewer? { model.focusedViewer as? PDFViewer }
+    private var note: NoteViewer? { model.focusedViewer as? NoteViewer }
 
     private func arm(_ tool: Tool) {
         guard let view = pdf?.view, view.file.canAnnotate else { return }

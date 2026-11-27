@@ -23,6 +23,14 @@ final class AppModel {
     @ObservationIgnored let pdfs = NSMapTable<NSString, PDFFile>.strongToWeakObjects()
     @ObservationIgnored let pdfStore: PDFStore
 
+    /// notes being edited, by path.
+    var notes: [String: NoteFile] = [:]
+    var notesRoot = AppModel.restoreNotesFolder()
+    /// the note in the floating panel, and its viewer while the panel has the keyboard.
+    @ObservationIgnored var quickNote: NoteFile?
+    @ObservationIgnored var quickViewer: () -> DocumentViewer? = { nil }
+    @ObservationIgnored let directory: URL
+
     /// viewers on screen, by tab. only they hold a loaded document.
     @ObservationIgnored var live: [UUID: DocumentViewer] = [:]
     @ObservationIgnored private var urls: [UUID: URL] = [:]
@@ -34,6 +42,7 @@ final class AppModel {
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "Carrel")) {
         let store = SessionStore(url: directory.appending(path: "session.json"))
         self.store = store
+        self.directory = directory
         pdfStore = PDFStore(directory: directory)
         let restored = store.load()
         layout = restored ?? Layout()
@@ -55,6 +64,7 @@ final class AppModel {
             url.stopAccessingSecurityScopedResource()
             urls[id] = nil
         }
+        releaseNotes(keeping: layout.panes.flatMap(\.tabs).map(\.path))
         save()
     }
 
@@ -69,11 +79,12 @@ final class AppModel {
         if layout.focused != pane { layout.focused = pane }
     }
 
-    func open(_ files: [URL], in pane: UUID? = nil) {
+    func open(_ files: [URL], in pane: UUID? = nil, recent: Bool = true) {
         for url in files where !url.hasDirectoryPath {
             let tab = makeTab(url)
             change { $0.open(tab, in: pane) }
-            noteRecent(url)
+            // new notes are renamed within seconds, which would strand the entry
+            if recent { noteRecent(url) }
         }
     }
 
@@ -93,6 +104,8 @@ final class AppModel {
 
     /// asks first when this is the last tab on a file with unsaved changes.
     func close(_ id: UUID) {
+        // naming and saving the note first means the tab closes on its final path
+        if let tab = layout.tab(id) { openNote(at: tab.path)?.rename() }
         guard let tab = layout.tab(id) else { return }
         if let file = unsavedFile(at: tab.path) {
             if let other = layout.panes.flatMap(\.tabs).first(where: { $0.id != id && $0.path == tab.path }) {
@@ -119,7 +132,7 @@ final class AppModel {
         }
     }
 
-    var focusedViewer: DocumentViewer? { layout.focusedPane.active.flatMap { live[$0] } }
+    var focusedViewer: DocumentViewer? { quickViewer() ?? layout.focusedPane.active.flatMap { live[$0] } }
 
     // MARK: - files
 
@@ -151,6 +164,16 @@ final class AppModel {
     func refreshBookmarks(_ url: URL) {
         guard let bookmark = try? url.bookmarkData(options: .withSecurityScope) else { return }
         change { $0.setBookmark(bookmark, forPath: url.path) }
+    }
+
+    /// follows a renamed file in every tab showing it.
+    func relocate(_ path: String, to url: URL) {
+        let tabs = layout.panes.flatMap(\.tabs).filter { $0.path == path }
+        for tab in tabs {
+            urls.removeValue(forKey: tab.id)?.stopAccessingSecurityScopedResource()
+            layout.relocate(tab.id, to: url.path)
+        }
+        refreshBookmarks(url)
     }
 
     func reload(_ url: URL) {

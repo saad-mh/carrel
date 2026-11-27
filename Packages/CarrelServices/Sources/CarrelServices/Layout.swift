@@ -14,12 +14,15 @@ public struct ViewState: Codable, Equatable, Sendable {
     public var x: Double?
     public var y: Double?
     public var zoom: Double?
+    /// a note shown as its reading view rather than its source
+    public var reading: Bool?
 
-    public init(page: Int? = nil, x: Double? = nil, y: Double? = nil, zoom: Double? = nil) {
+    public init(page: Int? = nil, x: Double? = nil, y: Double? = nil, zoom: Double? = nil, reading: Bool? = nil) {
         self.page = page
         self.x = x
         self.y = y
         self.zoom = zoom
+        self.reading = reading
     }
 }
 

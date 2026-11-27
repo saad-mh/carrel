@@ -77,6 +77,7 @@ private struct TabBar: View {
                 ForEach(pane.tabs) { tab in
                     let name = URL(fileURLWithPath: tab.path).lastPathComponent
                     let unsaved = model.unsavedFile(at: tab.path) != nil
+                        || model.openNote(at: tab.path)?.problem != nil
                     HStack(spacing: 4) {
                         Button(name) { model.change { $0.activate(tab.id) } }
                             .accessibilityValue(unsaved ? "Unsaved changes" : "")

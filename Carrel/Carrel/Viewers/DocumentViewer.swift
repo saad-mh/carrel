@@ -26,11 +26,11 @@ protocol DocumentViewer: AnyObject {
 final class Settle {
     private var next: DispatchWorkItem?
 
-    func callAsFunction(_ work: @escaping () -> Void) {
+    func callAsFunction(after delay: Double = 0.2, _ work: @escaping () -> Void) {
         next?.cancel()
         let item = DispatchWorkItem(block: work)
         next = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 }
 
@@ -69,6 +69,10 @@ struct ViewerHost: View {
                 ?? Notice("This image could not be opened.", url: url, state: state)
         }
         do {
+            // markdown and plain text are edited; other text is only read
+            if ["md", "markdown", "mdown", "txt"].contains(url.pathExtension.lowercased()) {
+                return NoteViewer(file: try model.note(url), state: state, model: model)
+            }
             return TextViewer(text: try TextFile.read(url), state: state)
         } catch TextFile.Failure.notText {
             return Notice("Carrel can't show this kind of file yet.", url: url, state: state)

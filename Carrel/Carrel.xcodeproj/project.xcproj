@@ -15,6 +15,10 @@
       "kind": "local",
       "path": "../Packages/CarrelServices",
     },
+    {
+      "kind": "local",
+      "path": "../Packages/CarrelEngines",
+    },
   ],
   "files": [
     { "kind": "folder", "path": "Carrel", "target-membership": [ "Carrel" ] },
@@ -40,6 +44,10 @@
       "package-product-members": [
         {
           "product-name": "CarrelServices",
+          "build-phase": { "build-phase": "frameworks" },
+        },
+        {
+          "product-name": "CarrelEngines",
           "build-phase": { "build-phase": "frameworks" },
         },
       ],

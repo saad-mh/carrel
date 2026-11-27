@@ -9,7 +9,7 @@
 import CarrelServices
 import SwiftUI
 
-/// read-only plain text. markdown editing comes later.
+/// read-only text, such as code or csv.
 final class TextViewer: DocumentViewer {
     private let scroll = NSTextView.scrollableTextView()
     private var pending: ViewState?
