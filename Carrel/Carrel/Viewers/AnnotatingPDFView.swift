@@ -14,7 +14,7 @@ enum Markup { case highlight, underline, strikethrough }
 enum Tool { case highlight, note, pen }
 
 /// a `PDFView` that creates, edits and deletes annotations.
-final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
+final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewProvider {
     private static let inkWidth = 2.0
     private static let shadeWidth = 12.0
 
@@ -33,10 +33,13 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
     /// where a highlighter drag over text began
     private var textDrag: (page: PDFPage, point: NSPoint)?
     private var popover: NSPopover?
+    private let overlays = NSHashTable<NoteOverlay>.weakObjects()
 
     init(file: PDFFile) {
         self.file = file
         super.init(frame: .zero)
+        // before the document, or the first pages get no overlay
+        pageOverlayViewProvider = self
         document = file.document
         file.views.add(self)
     }
@@ -127,7 +130,7 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
     private func addNote(at point: NSPoint, on page: PDFPage) {
         let note = PDFAnnotation(bounds: NSRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24),
                                  forType: .text, withProperties: nil)
-        note.color = .systemYellow
+        note.color = NoteColor.yellow.color
         file.apply(adding: [(note, page)], name: "Note")
         edit(note, on: page)
     }
@@ -154,31 +157,37 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
 
     // MARK: - notes
 
-    // pdfkit calls this off the main thread, whatever its header says: hence the one
-    // isolation warning on `super`. marking it main actor would hide a trap in swift 6.
-    nonisolated override func draw(_ page: PDFPage, to context: CGContext) {
-        super.draw(page, to: context)
-        context.saveGState()
-        page.transform(context, for: .cropBox)
-        page.annotations.compactMap { NoteBubble($0, on: page) }.forEach { $0.draw(in: context) }
-        context.restoreGState()
+    func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> NSView? {
+        let overlay = NoteOverlay(page: page)
+        overlays.add(overlay)
+        return overlay
     }
 
-    /// a copy replaces the note, so the change can be undone and saved.
+    func redrawNotes() {
+        overlays.allObjects.forEach { $0.needsDisplay = true }
+    }
+
+    /// a changed copy replaces the note, so the change can be undone and saved.
+    @discardableResult
+    private func change(_ note: PDFAnnotation, on page: PDFPage, name: String,
+                        _ edit: (PDFAnnotation) -> Void) -> PDFAnnotation {
+        guard let copy = PDFFile.annotation(file.mark(note, page)) else { return note }
+        edit(copy)
+        file.apply(removing: [(note, page)], adding: [(copy, page)], name: name)
+        return copy
+    }
+
     @discardableResult
     private func setMinimized(_ minimized: Bool, _ note: PDFAnnotation, on page: PDFPage) -> PDFAnnotation {
-        guard let copy = PDFFile.annotation(file.mark(note, page)) else { return note }
-        copy.isMinimized = minimized
-        file.apply(removing: [(note, page)], adding: [(copy, page)],
-                   name: minimized ? "Minimize Note" : "Show Note")
-        return copy
+        change(note, on: page, name: minimized ? "Minimize Note" : "Show Note") { $0.isMinimized = minimized }
     }
 
     private func edit(_ note: PDFAnnotation, on page: PDFPage) {
         popover?.close()
         var current = note
         var replaced = false
-        let editor = NoteEditor(text: note.contents ?? "", shown: !note.isMinimized) { [weak self] text in
+        let editor = NoteEditor(text: note.contents ?? "", shown: !note.isMinimized,
+                                shade: NoteColor.allCases.first { $0.matches(note.color) }) { [weak self] text in
             guard let self else { return }
             // the first keystroke swaps in a copy, so one undo restores the old text.
             // a save in between makes the copy part of the file, so swap again.
@@ -194,6 +203,10 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
             guard let self else { return }
             current = setMinimized(!shown, current, on: page)
             replaced = true
+        } paint: { [weak self] shade in
+            guard let self else { return }
+            current = change(current, on: page, name: "Note Colour") { $0.color = shade.color }
+            replaced = true
         } delete: { [weak self] in
             self?.popover?.close()
             self?.file.apply(removing: [(current, page)], name: "Delete Note")
@@ -202,7 +215,8 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: editor)
         popover.delegate = self
-        popover.show(relativeTo: convert(note.bounds, from: page), of: self, preferredEdge: .maxX)
+        let anchor = NoteBubble(note, on: page)?.frame ?? note.bounds
+        popover.show(relativeTo: convert(anchor, from: page), of: self, preferredEdge: .maxX)
         self.popover = popover
     }
 
@@ -295,7 +309,7 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate {
         stroke.page.addAnnotation(preview)
         stroke.preview = preview
         self.stroke = stroke
-        file.refresh([stroke.page], notes: false)
+        file.refresh([stroke.page])
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -351,13 +365,34 @@ private final class ActionItem: NSMenuItem {
 private struct NoteEditor: View {
     @State var text: String
     @State var shown: Bool
+    @State var shade: NoteColor?
     let changed: (String) -> Void
     let show: (Bool) -> Void
+    let paint: (NoteColor) -> Void
     let delete: () -> Void
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .trailing) {
+            HStack(spacing: 8) {
+                ForEach(NoteColor.allCases, id: \.self) { option in
+                    Button {
+                        shade = option
+                        paint(option)
+                    } label: {
+                        Circle()
+                            .fill(Color(nsColor: option.color))
+                            .frame(width: 16, height: 16)
+                            .overlay(Circle().stroke(Color.primary, lineWidth: shade == option ? 2 : 0))
+                    }
+                    .buttonStyle(.plain)
+                    .help(option.rawValue)
+                    .accessibilityLabel(option.rawValue)
+                    .accessibilityAddTraits(shade == option ? .isSelected : [])
+                }
+                Spacer()
+            }
+            .frame(width: 220)
             TextEditor(text: $text)
                 .focused($focused)
                 .frame(width: 220, height: 110)

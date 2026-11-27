@@ -21,7 +21,7 @@ final class PDFFile {
 
     @ObservationIgnored let document: PDFDocument
     @ObservationIgnored let undo = UndoManager()
-    @ObservationIgnored let views = NSHashTable<PDFView>.weakObjects()
+    @ObservationIgnored let views = NSHashTable<AnnotatingPDFView>.weakObjects()
     @ObservationIgnored var onChange: (PDFFile) -> Void = { _ in }
     /// rewriting would break the signature or drop the password, so only copies are saved.
     @ObservationIgnored let protected: Bool
@@ -80,11 +80,10 @@ final class PDFFile {
         persist()
     }
 
-    func refresh(_ pages: [PDFPage], notes: Bool = true) {
+    func refresh(_ pages: [PDFPage]) {
         for view in views.allObjects {
             pages.forEach(view.annotationsChanged)
-            // note bubbles are page drawing, which pdfkit only repeats when the view is dirty
-            if notes { view.needsDisplay = true }
+            view.redrawNotes()
         }
     }
 
