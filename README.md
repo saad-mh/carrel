@@ -19,10 +19,8 @@ add folders to the sidebar to browse them as trees. ⌘K finds a file by a few l
 ## notes
 ⌘N starts a note, and ⌥space starts one from any app while carrel is running. both go in a `Notes` folder inside a folder you choose, or else the first one in the sidebar, named after their first line. notes save as you type. pasted images go to `assets` beside them.
 
-## what it will do
-- read and annotate pdfs, saved into the file
-- split panes with tabs, up to four
-- quick notes, read aloud
+## read aloud
+⌥⌘R reads the selection, or else the pdf page, slide or document in view, and stops it again. it uses the voices on your mac, so nothing leaves it. words are marked as they are read, except on slides. spreadsheets and scanned pages are not read.
 
 ## requirements
 macos 27 first. macos 14 and later supported.
