@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import CarrelServices
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct PaneView: View {
+    let model: AppModel
+    let paneID: UUID
+
+    @State private var drop: DropZone?
+
+    var body: some View {
+        if let pane = model.layout.pane(paneID) {
+            VStack(spacing: 0) {
+                TabBar(model: model, pane: pane,
+                       focused: model.layout.focused == paneID && model.layout.panes.count > 1)
+                Divider()
+                GeometryReader { proxy in
+                    content(pane)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .overlay(alignment: drop?.alignment ?? .center) {
+                            if let drop {
+                                Color.accentColor.opacity(0.2)
+                                    .frame(width: proxy.size.width * drop.size.width,
+                                           height: proxy.size.height * drop.size.height)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .onDrop(of: [.fileURL, .utf8PlainText], delegate: PaneDrop(
+                            model: model, paneID: paneID, size: proxy.size, zone: $drop))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func content(_ pane: Pane) -> some View {
+        if let tab = pane.activeTab {
+            // one live viewer per pane; the id swaps it when the tab changes
+            ViewerHost(model: model, tab: tab).id(tab.id)
+        } else {
+            VStack(spacing: 12) {
+                Text("Drop a file here")
+                    .foregroundStyle(.secondary)
+                Button("Open…") {
+                    model.focus(paneID)
+                    model.choose()
+                }
+                if model.layout.panes.count > 1 {
+                    Button("Close Pane") { model.change { $0.removePane(paneID) } }
+                        .buttonStyle(.link)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+private struct TabBar: View {
+    let model: AppModel
+    let pane: Pane
+    let focused: Bool
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                ForEach(pane.tabs) { tab in
+                    let name = URL(fileURLWithPath: tab.path).lastPathComponent
+                    HStack(spacing: 4) {
+                        Button(name) { model.change { $0.activate(tab.id) } }
+                            .accessibilityAddTraits(tab.id == pane.active ? .isSelected : [])
+                        Button {
+                            model.change { $0.close(tab.id) }
+                        } label: {
+                            Image(systemName: "xmark").font(.caption2)
+                        }
+                        .accessibilityLabel("Close \(name)")
+                    }
+                    .buttonStyle(.plain)
+                    .lineLimit(1)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(tab.id == pane.active ? Color.primary.opacity(0.1) : .clear,
+                                in: RoundedRectangle(cornerRadius: 6))
+                    .help(tab.path)
+                    .onDrag { NSItemProvider(object: (PaneDrop.prefix + tab.id.uuidString) as NSString) }
+                }
+            }
+            .padding(4)
+        }
+        .frame(height: 32)
+        .background(focused ? Color.accentColor.opacity(0.12) : .clear)
+    }
+}
+
+private enum DropZone: Equatable {
+    case centre, edge(CarrelServices.Edge)
+
+    var alignment: Alignment {
+        switch self {
+        case .centre: .center
+        case .edge(.left): .leading
+        case .edge(.right): .trailing
+        case .edge(.top): .top
+        case .edge(.bottom): .bottom
+        }
+    }
+
+    var size: CGSize {
+        switch self {
+        case .centre: CGSize(width: 1, height: 1)
+        case .edge(.left), .edge(.right): CGSize(width: 0.5, height: 1)
+        case .edge(.top), .edge(.bottom): CGSize(width: 1, height: 0.5)
+        }
+    }
+
+    /// the outer quarter of each side splits; the middle moves.
+    init(_ point: CGPoint, in size: CGSize) {
+        let x = point.x / max(size.width, 1)
+        let y = point.y / max(size.height, 1)
+        if x < 0.25 { self = .edge(.left) }
+        else if x > 0.75 { self = .edge(.right) }
+        else if y < 0.25 { self = .edge(.top) }
+        else if y > 0.75 { self = .edge(.bottom) }
+        else { self = .centre }
+    }
+}
+
+private struct PaneDrop: DropDelegate {
+    static let prefix = "carrel-tab:"
+
+    let model: AppModel
+    let paneID: UUID
+    let size: CGSize
+    @Binding var zone: DropZone?
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        zone = DropZone(info.location, in: size)
+        return nil
+    }
+
+    func dropExited(info: DropInfo) {
+        zone = nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let target = DropZone(info.location, in: size)
+        zone = nil
+        let files = info.itemProviders(for: [.fileURL])
+        if !files.isEmpty {
+            for provider in files {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    Task { @MainActor in
+                        if case .edge(let edge) = target {
+                            model.open(url, splitting: paneID, edge: edge)
+                        } else {
+                            model.open([url], in: paneID)
+                        }
+                    }
+                }
+            }
+            return true
+        }
+        guard let provider = info.itemProviders(for: [.utf8PlainText]).first else { return false }
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let text = object as? String, text.hasPrefix(Self.prefix),
+                  let tab = UUID(uuidString: String(text.dropFirst(Self.prefix.count))) else { return }
+            Task { @MainActor in
+                if case .edge(let edge) = target {
+                    model.change { $0.move(tab, to: paneID, edge: edge) }
+                } else {
+                    model.change { $0.move(tab, to: paneID) }
+                }
+            }
+        }
+        return true
+    }
+}

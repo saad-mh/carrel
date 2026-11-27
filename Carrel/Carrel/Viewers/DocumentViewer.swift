@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import AppKit
+import CarrelServices
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum Zoom { case `in`, out, actual, fit }
+
+/// what every document type offers the workspace.
+protocol DocumentViewer: AnyObject {
+    var body: AnyView { get }
+    /// where the user is now.
+    func capture() -> ViewState
+    func zoom(_ zoom: Zoom)
+    func find()
+}
+
+/// runs the work once resizing stops. restoring a place into a pane still being sized lands elsewhere.
+final class Settle {
+    private var next: DispatchWorkItem?
+
+    func callAsFunction(_ work: @escaping () -> Void) {
+        next?.cancel()
+        let item = DispatchWorkItem(block: work)
+        next = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: item)
+    }
+}
+
+struct ViewerHost: View {
+    let model: AppModel
+    let tab: CarrelServices.Tab
+
+    @State private var viewer: DocumentViewer?
+
+    var body: some View {
+        Group {
+            if let viewer { viewer.body } else { Color.clear }
+        }
+        .onAppear {
+            let current = viewer ?? Self.make(model.url(for: tab), state: tab.view)
+            viewer = current
+            model.live[tab.id] = current
+        }
+        .onDisappear {
+            // the tab may already have a newer viewer in another pane
+            if let viewer, model.live[tab.id] === viewer { model.live[tab.id] = nil }
+        }
+    }
+
+    private static func make(_ url: URL, state: ViewState) -> DocumentViewer {
+        guard FileManager.default.isReadableFile(atPath: url.path) else {
+            return Notice("This file can't be read. It may have been moved or deleted.", url: nil, state: state)
+        }
+        let type = UTType(filenameExtension: url.pathExtension) ?? .data
+        if type.conforms(to: .pdf) {
+            return PDFViewer(url: url, state: state)
+                ?? Notice("This PDF could not be opened.", url: url, state: state)
+        }
+        if type.conforms(to: .image) {
+            return ImageViewer(url: url, state: state)
+                ?? Notice("This image could not be opened.", url: url, state: state)
+        }
+        do {
+            return TextViewer(text: try TextFile.read(url), state: state)
+        } catch TextFile.Failure.notText {
+            return Notice("Carrel can't show this kind of file yet.", url: url, state: state)
+        } catch {
+            return Notice(error.localizedDescription, url: url, state: state)
+        }
+    }
+}
+
+/// shown instead of a document. keeps the saved place for when the file works again.
+private final class Notice: DocumentViewer {
+    private let message: String
+    private let url: URL?
+    private let state: ViewState
+
+    init(_ message: String, url: URL?, state: ViewState) {
+        self.message = message
+        self.url = url
+        self.state = state
+    }
+
+    var body: AnyView {
+        AnyView(VStack(spacing: 12) {
+            Text(message)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            // never bounce a file back to ourselves
+            if let url, let app = NSWorkspace.shared.urlForApplication(toOpen: url),
+               app.lastPathComponent != Bundle.main.bundleURL.lastPathComponent {
+                Button("Open in Default App") { NSWorkspace.shared.open(url) }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity))
+    }
+
+    func capture() -> ViewState { state }
+    func zoom(_ zoom: Zoom) {}
+    func find() {}
+}
+
+/// hosts a view the viewer owns, so it survives swiftui updates.
+struct Hosted: NSViewRepresentable {
+    let view: NSView
+
+    func makeNSView(context: Context) -> NSView {
+        // let drops reach the pane instead of the document view
+        view.unregisterAllDraggedTypes()
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+extension NSView {
+    func unregisterAllDraggedTypes() {
+        unregisterDraggedTypes()
+        subviews.forEach { $0.unregisterAllDraggedTypes() }
+    }
+}

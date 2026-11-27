@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import CarrelServices
+import Combine
+import PDFKit
+import SwiftUI
+
+@Observable
+final class PDFViewer: DocumentViewer {
+    fileprivate struct Entry: Identifiable {
+        let id = UUID()
+        let outline: PDFOutline
+        var children: [Entry]?
+    }
+
+    @ObservationIgnored fileprivate let view = PDFView()
+    @ObservationIgnored private let document: PDFDocument
+    /// the saved place, until the view has a size and can go there.
+    @ObservationIgnored private var pending: ViewState?
+    @ObservationIgnored private let settle = Settle()
+    @ObservationIgnored private var observers: Set<AnyCancellable> = []
+    @ObservationIgnored fileprivate lazy var outline = Self.entries(document.outlineRoot) ?? []
+
+    fileprivate var showContents = false
+    fileprivate var showFind = false
+    fileprivate var query = ""
+    fileprivate var matches: [PDFSelection] = []
+    fileprivate var current = 0
+    fileprivate var findRequests = 0
+
+    init?(url: URL, state: ViewState) {
+        guard let document = PDFDocument(url: url) else { return nil }
+        self.document = document
+        pending = state
+        view.document = document
+        view.autoScales = true
+
+        let center = NotificationCenter.default
+        center.publisher(for: .PDFDocumentDidFindMatch, object: document)
+            .sink { [weak self] note in
+                guard let match = note.userInfo?["PDFDocumentFoundSelection"] as? PDFSelection else { return }
+                MainActor.assumeIsolated { self?.found(match) }
+            }
+            .store(in: &observers)
+        center.publisher(for: .PDFDocumentDidEndFind, object: document)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.highlight() } }
+            .store(in: &observers)
+    }
+
+    var body: AnyView { AnyView(PDFReader(viewer: self)) }
+
+    fileprivate func restoreWhenSettled() {
+        if pending != nil { settle { [weak self] in self?.restore() } }
+    }
+
+    private func restore() {
+        guard let state = pending, view.bounds.width > 0 else { return }
+        if let zoom = state.zoom {
+            view.autoScales = false
+            view.scaleFactor = zoom
+        }
+        if let index = state.page, let page = document.page(at: index) {
+            if let x = state.x, let y = state.y {
+                view.go(to: PDFDestination(page: page, at: CGPoint(x: x, y: y)))
+            } else {
+                view.go(to: page)
+            }
+        }
+        pending = nil
+    }
+
+    func capture() -> ViewState {
+        if let pending { return pending }
+        var state = ViewState(zoom: view.autoScales ? nil : view.scaleFactor)
+        if let destination = view.currentDestination, let page = destination.page {
+            state.page = document.index(for: page)
+            state.x = destination.point.x
+            state.y = destination.point.y
+        }
+        return state
+    }
+
+    func zoom(_ zoom: Zoom) {
+        switch zoom {
+        case .in: view.zoomIn(nil)
+        case .out: view.zoomOut(nil)
+        case .actual: view.scaleFactor = 1
+        case .fit: view.autoScales = true
+        }
+    }
+
+    func find() {
+        showFind = true
+        findRequests += 1
+    }
+
+    fileprivate func search() {
+        document.cancelFindString()
+        matches = []
+        current = 0
+        view.highlightedSelections = nil
+        view.clearSelection()
+        if !query.isEmpty { document.beginFindString(query, withOptions: .caseInsensitive) }
+    }
+
+    private func found(_ match: PDFSelection) {
+        match.color = .systemYellow
+        matches.append(match)
+        if matches.count == 1 { reveal(0) }
+        // shortcut: stop a one-letter search in a textbook from filling memory
+        if matches.count == 1000 {
+            document.cancelFindString()
+            highlight()
+        }
+    }
+
+    private func highlight() {
+        view.highlightedSelections = matches.isEmpty ? nil : matches
+    }
+
+    fileprivate func step(_ delta: Int) {
+        guard !matches.isEmpty else { return }
+        reveal((current + delta + matches.count) % matches.count)
+    }
+
+    private func reveal(_ index: Int) {
+        current = index
+        view.setCurrentSelection(matches[index], animate: true)
+        view.scrollSelectionToVisible(nil)
+    }
+
+    fileprivate func closeFind() {
+        showFind = false
+        query = ""
+        search()
+    }
+
+    fileprivate func go(to outline: PDFOutline) {
+        if let destination = outline.destination {
+            view.go(to: destination)
+        } else if let action = outline.action as? PDFActionGoTo {
+            view.go(to: action.destination)
+        }
+    }
+
+    private static func entries(_ outline: PDFOutline?, depth: Int = 0) -> [Entry]? {
+        // depth cap: a hostile outline can loop
+        guard let outline, outline.numberOfChildren > 0, depth < 16 else { return nil }
+        return (0..<outline.numberOfChildren).compactMap { outline.child(at: $0) }
+            .map { Entry(outline: $0, children: entries($0, depth: depth + 1)) }
+    }
+}
+
+private struct PDFReader: View {
+    @Bindable var viewer: PDFViewer
+    @FocusState private var searching: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Toggle(isOn: $viewer.showContents) { Image(systemName: "list.bullet") }
+                    .toggleStyle(.button)
+                    .help("Contents")
+                    .accessibilityLabel("Contents")
+                    .disabled(viewer.outline.isEmpty)
+                Spacer()
+                if viewer.showFind {
+                    TextField("Find in document", text: $viewer.query)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 220)
+                        .focused($searching)
+                        .onSubmit { viewer.step(1) }
+                        .onExitCommand { viewer.closeFind() }
+                    Text(viewer.matches.isEmpty ? "0" : "\(viewer.current + 1) of \(viewer.matches.count)")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Button { viewer.step(-1) } label: { Image(systemName: "chevron.up") }
+                        .accessibilityLabel("Previous match")
+                    Button { viewer.step(1) } label: { Image(systemName: "chevron.down") }
+                        .accessibilityLabel("Next match")
+                    Button("Done") { viewer.closeFind() }
+                } else {
+                    Button { viewer.find() } label: { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel("Find")
+                }
+            }
+            .controlSize(.small)
+            .padding(4)
+            Divider()
+            HStack(spacing: 0) {
+                if viewer.showContents {
+                    List(viewer.outline, children: \.children) { entry in
+                        Button(entry.outline.label ?? "Untitled") { viewer.go(to: entry.outline) }
+                            .buttonStyle(.plain)
+                    }
+                    .frame(width: 200)
+                    Divider()
+                }
+                Hosted(view: viewer.view)
+                    .background(GeometryReader { proxy in
+                        Color.clear
+                            .onAppear { viewer.restoreWhenSettled() }
+                            .onChange(of: proxy.size) { viewer.restoreWhenSettled() }
+                    })
+            }
+        }
+        .onChange(of: viewer.query) { viewer.search() }
+        .onChange(of: viewer.findRequests) { searching = true }
+        .onAppear { if viewer.showFind { searching = true } }
+    }
+}

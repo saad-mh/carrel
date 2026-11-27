@@ -1,32 +1,30 @@
-//
-//  CarrelApp.swift
-//  Carrel
-//
-//  Created by Saad on 27/11/26.
-//
-
+// SPDX-License-Identifier: GPL-3.0-only
+import CarrelServices
 import SwiftUI
-import SwiftData
 
 @main
 struct CarrelApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        WindowGroup {
-            ContentView()
+        Window("Carrel", id: "main") {
+            WorkspaceView(model: delegate.model)
+                .frame(minWidth: 640, minHeight: 420)
         }
-        .modelContainer(sharedModelContainer)
+        .commands { AppCommands(model: delegate.model) }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = AppModel()
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        model.open(urls)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        model.save()
     }
 }
