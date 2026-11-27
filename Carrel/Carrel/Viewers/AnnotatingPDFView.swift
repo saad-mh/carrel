@@ -13,6 +13,16 @@ import SwiftUI
 enum Markup { case highlight, underline, strikethrough }
 enum Tool { case highlight, note, pen }
 
+/// a note held by the mouse. it is a click until it moves.
+struct NoteDrag {
+    let note: PDFAnnotation
+    let page: PDFPage
+    /// where it was grabbed, in page and in view space
+    let start: NSPoint
+    let grabbed: NSPoint
+    var offset: CGSize?
+}
+
 /// a `PDFView` that creates, edits and deletes annotations.
 final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewProvider {
     private static let inkWidth = 2.0
@@ -33,6 +43,13 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
     /// where a highlighter drag over text began
     private var textDrag: (page: PDFPage, point: NSPoint)?
     private var popover: NSPopover?
+    private(set) var noteDrag: NoteDrag?
+    /// a minimized note under the pointer, shown while it stays there
+    private(set) var peeked: PDFAnnotation? {
+        didSet { if peeked !== oldValue { redrawNotes() } }
+    }
+    /// where the note tool was pressed; the note appears on release
+    private var placing: (page: PDFPage, point: NSPoint)?
     private let overlays = NSHashTable<NoteOverlay>.weakObjects()
 
     init(file: PDFFile) {
@@ -42,6 +59,9 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         pageOverlayViewProvider = self
         document = file.document
         file.views.add(self)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -130,7 +150,7 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
     private func addNote(at point: NSPoint, on page: PDFPage) {
         let note = PDFAnnotation(bounds: NSRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24),
                                  forType: .text, withProperties: nil)
-        note.color = NoteColor.yellow.color
+        note.color = NoteColor.preferred.color
         file.apply(adding: [(note, page)], name: "Note")
         edit(note, on: page)
     }
@@ -158,7 +178,7 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
     // MARK: - notes
 
     func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> NSView? {
-        let overlay = NoteOverlay(page: page)
+        let overlay = NoteOverlay(page: page, view: self)
         overlays.add(overlay)
         return overlay
     }
@@ -205,7 +225,8 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
             replaced = true
         } paint: { [weak self] shade in
             guard let self else { return }
-            current = change(current, on: page, name: "Note Colour") { $0.color = shade.color }
+            shade.remember()
+            current = change(current, on: page, name: "Note Color") { $0.color = shade.color }
             replaced = true
         } delete: { [weak self] in
             self?.popover?.close()
@@ -215,9 +236,28 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: editor)
         popover.delegate = self
-        let anchor = NoteBubble(note, on: page)?.frame ?? note.bounds
+        var anchor = NoteBubble(note, on: page)?.frame ?? note.bounds
+        // clear of the card at its widest, so it can be seen filling up
+        if !note.isMinimized { anchor.size.width = max(anchor.width, NoteBubble.widest) }
         popover.show(relativeTo: convert(anchor, from: page), of: self, preferredEdge: .maxX)
         self.popover = popover
+        takeKeyboard(popover)
+    }
+
+    /// swiftui's own focus is unreliable in a popover, so hand the text box the keyboard here.
+    private func takeKeyboard(_ popover: NSPopover, tries: Int = 10) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+            guard let self, popover === self.popover else { return }
+            let content = popover.contentViewController?.view
+            guard let window = content?.window, let text = content?.firstTextView else {
+                // swiftui builds the text box a moment after the popover appears
+                if tries > 1 { takeKeyboard(popover, tries: tries - 1) }
+                return
+            }
+            window.makeKey()
+            window.makeFirstResponder(text)
+            text.setSelectedRange(NSRange(location: (text.string as NSString).length, length: 0))
+        }
     }
 
     func popoverDidClose(_ notification: Notification) {
@@ -235,14 +275,38 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         return (convert(point, to: page), page)
     }
 
-    private func annotation(at point: NSPoint) -> (PDFAnnotation, PDFPage)? {
-        guard file.canAnnotate, let (point, page) = location(point),
+    /// the topmost note under the pointer, by its card or its icon. cards cover other marks.
+    private func note(at point: NSPoint) -> (PDFAnnotation, PDFPage)? {
+        guard let (point, page) = location(point),
               let found = page.annotations.last(where: {
-                  PDFFile.editable.contains($0.type ?? "")
-                      && ($0.bounds.contains(point) || NoteBubble($0, on: page)?.frame.contains(point) == true)
+                  guard $0.type == "Text" else { return false }
+                  let card = NoteBubble($0, on: page, peeking: $0 === peeked)
+                  return $0.bounds.contains(point) || card?.frame.contains(point) == true
               })
         else { return nil }
         return (found, page)
+    }
+
+    private func annotation(at point: NSPoint) -> (PDFAnnotation, PDFPage)? {
+        guard file.canAnnotate else { return nil }
+        if let note = note(at: point) { return note }
+        guard let (point, page) = location(point),
+              let found = page.annotations.last(where: {
+                  PDFFile.editable.contains($0.type ?? "") && $0.bounds.contains(point)
+              })
+        else { return nil }
+        return (found, page)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let note = note(at: convert(event.locationInWindow, from: nil))?.0
+        peeked = note?.isMinimized == true ? note : nil
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        peeked = nil
     }
 
     /// pdfkit's inner views take the mouse; claim it only when there is something to do.
@@ -283,16 +347,35 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         } else if tool == .pen, let (start, page) = location(event) {
             stroke = (page, [start], nil)
         } else if tool == .note, let (start, page) = location(event) {
-            tool = nil
-            addNote(at: start, on: page)
+            placing = (page, start)
         } else if tool == nil, let (note, page) = annotation(at: point), note.type == "Text" {
-            edit(note, on: page)
+            noteDrag = NoteDrag(note: note, page: page, start: convert(point, to: page), grabbed: point)
         } else {
             super.mouseDown(with: event)
         }
     }
 
+    /// how far the note may go: it stays on its page.
+    private func offset(_ drag: NoteDrag, to point: NSPoint) -> CGSize {
+        let end = convert(point, to: drag.page)
+        let box = drag.page.bounds(for: .cropBox)
+        let icon = drag.note.bounds
+        return CGSize(
+            width: min(max(end.x - drag.start.x, box.minX - icon.minX), box.maxX - icon.maxX),
+            height: min(max(end.y - drag.start.y, box.minY - icon.minY), box.maxY - icon.maxY))
+    }
+
     override func mouseDragged(with event: NSEvent) {
+        if var drag = noteDrag {
+            let point = convert(event.locationInWindow, from: nil)
+            // a shaky click is not a move
+            guard drag.offset != nil || hypot(point.x - drag.grabbed.x, point.y - drag.grabbed.y) > 3 else { return }
+            documentView?.autoscroll(with: event)
+            drag.offset = offset(drag, to: point)
+            noteDrag = drag
+            return redrawNotes()
+        }
+        if placing != nil { return }
         if let textDrag {
             documentView?.autoscroll(with: event)
             let point = convert(event.locationInWindow, from: nil)
@@ -313,6 +396,24 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
     }
 
     override func mouseUp(with event: NSEvent) {
+        // the editor opens on release, so the release can't take the keyboard back from it
+        if let (page, point) = placing {
+            placing = nil
+            tool = nil
+            return addNote(at: point, on: page)
+        }
+        if let drag = noteDrag {
+            noteDrag = nil
+            peeked = nil
+            if let offset = drag.offset {
+                change(drag.note, on: drag.page, name: "Move Note") {
+                    $0.bounds = $0.bounds.offsetBy(dx: offset.width, dy: offset.height)
+                }
+            } else {
+                edit(drag.note, on: drag.page)
+            }
+            return
+        }
         if textDrag != nil {
             textDrag = nil
             if currentSelection?.string?.isEmpty == false { mark(.highlight) }
@@ -348,6 +449,12 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
     }
 }
 
+private extension NSView {
+    var firstTextView: NSTextView? {
+        self as? NSTextView ?? subviews.lazy.compactMap(\.firstTextView).first
+    }
+}
+
 private final class ActionItem: NSMenuItem {
     private let run: () -> Void
 
@@ -370,7 +477,6 @@ private struct NoteEditor: View {
     let show: (Bool) -> Void
     let paint: (NoteColor) -> Void
     let delete: () -> Void
-    @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .trailing) {
@@ -394,7 +500,6 @@ private struct NoteEditor: View {
             }
             .frame(width: 220)
             TextEditor(text: $text)
-                .focused($focused)
                 .frame(width: 220, height: 110)
                 .accessibilityLabel("Note text")
             HStack {
@@ -408,6 +513,5 @@ private struct NoteEditor: View {
         .padding(8)
         .onChange(of: text) { changed(text) }
         .onChange(of: shown) { show(shown) }
-        .onAppear { focused = true }
     }
 }

@@ -31,6 +31,22 @@ extension PDFAnnotation {
 enum NoteColor: String, CaseIterable {
     case yellow = "Yellow", green = "Green", blue = "Blue", pink = "Pink", purple = "Purple"
 
+    /// empty or absent means the last used.
+    static let defaultKey = "noteColor"
+    private static let lastKey = "lastNoteColor"
+
+    /// the shade a new note starts with.
+    static var preferred: NoteColor {
+        let defaults = UserDefaults.standard
+        return [defaultKey, lastKey].lazy
+            .compactMap { defaults.string(forKey: $0).flatMap(NoteColor.init) }
+            .first ?? .yellow
+    }
+
+    func remember() {
+        UserDefaults.standard.set(rawValue, forKey: Self.lastKey)
+    }
+
     var color: NSColor {
         let (red, green, blue): (CGFloat, CGFloat, CGFloat) = switch self {
         case .yellow: (1, 0.82, 0.1)
@@ -56,6 +72,7 @@ enum NoteColor: String, CaseIterable {
 struct NoteBubble {
     private static let width: CGFloat = 150
     private static let padding: CGFloat = 4
+    static let widest = width + 2 * padding
     private static let seam: CGFloat = 7
     /// reaches past the icon's own edge and shadow
     private static let bleed: CGFloat = 2
@@ -69,9 +86,10 @@ struct NoteBubble {
     /// bounding box on the page, for clicks.
     var frame: CGRect { rect.applying(transform) }
 
-    /// nil for a minimized note, which shows its icon instead.
-    init?(_ note: PDFAnnotation, on page: PDFPage) {
-        guard note.type == "Text", !note.isMinimized else { return nil }
+    /// nil for a minimized note, which shows its icon instead, unless `peeking`.
+    /// `offset` previews where a drag would put it.
+    init?(_ note: PDFAnnotation, on page: PDFPage, peeking: Bool = false, offset: CGSize = .zero) {
+        guard note.type == "Text", peeking || !note.isMinimized else { return nil }
         let contents = note.contents?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         text = NSAttributedString(string: contents, attributes: [
             .font: NSFont.systemFont(ofSize: 9), .foregroundColor: NSColor.black,
@@ -81,7 +99,7 @@ struct NoteBubble {
         // shortcut: long notes are cut off at 200 pt; the editor shows the rest.
         let fitted = text.boundingRect(with: CGSize(width: Self.width, height: 200),
                                        options: .usesLineFragmentOrigin)
-        let icon = note.bounds
+        let icon = note.bounds.offsetBy(dx: offset.width, dy: offset.height)
         let covered = CGSize(width: icon.width + 2 * Self.bleed, height: icon.height + 2 * Self.bleed)
         let size = CGSize(
             width: max(ceil(fitted.width) + 2 * Self.padding, 60, covered.width),
@@ -138,9 +156,11 @@ struct NoteBubble {
 /// the cards of one page. pdfkit lays it over its annotations, in page coordinates, and turns and zooms it.
 final class NoteOverlay: NSView {
     private let page: PDFPage
+    private weak var view: AnnotatingPDFView?
 
-    init(page: PDFPage) {
+    init(page: PDFPage, view: AnnotatingPDFView) {
         self.page = page
+        self.view = view
         super.init(frame: .zero)
     }
 
@@ -153,6 +173,16 @@ final class NoteOverlay: NSView {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let origin = page.bounds(for: .cropBox).origin
         context.translateBy(x: -origin.x, y: -origin.y)
-        page.annotations.compactMap { NoteBubble($0, on: page) }.forEach { $0.draw(in: context) }
+        let peeked = view?.peeked
+        for note in page.annotations where note !== peeked {
+            NoteBubble(note, on: page)?.draw(in: context)
+        }
+        // on top: the note under the pointer, then the one being dragged
+        if let peeked, peeked.page === page {
+            NoteBubble(peeked, on: page, peeking: true)?.draw(in: context)
+        }
+        if let drag = view?.noteDrag, drag.page === page, let offset = drag.offset {
+            NoteBubble(drag.note, on: page, peeking: true, offset: offset)?.draw(in: context)
+        }
     }
 }
