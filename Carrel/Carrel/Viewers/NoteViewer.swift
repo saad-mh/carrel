@@ -76,7 +76,8 @@ final class NoteViewer: NSObject, DocumentViewer, NSTextViewDelegate {
                 MainActor.assumeIsolated { file?.reload() }
             },
         ]
-        if state.reading == true && isMarkdown {
+        // markdown opens formatted, unless there is nothing yet to read or it was left in the source
+        if isMarkdown && (state.reading ?? (!file.wantsFocus && file.storage.length > 0)) {
             isReading = true
             render(scrollingTo: state.y)
         }
@@ -123,7 +124,7 @@ final class NoteViewer: NSObject, DocumentViewer, NSTextViewDelegate {
         if isReading { reader.refreshScroll() }
         let zoom = isReading ? reader.view.pageZoom : file.fontScale
         return ViewState(y: isReading ? reader.scrollY : scroll.contentView.bounds.origin.y,
-                         zoom: zoom == 1 ? nil : zoom, reading: isReading ? true : nil)
+                         zoom: zoom == 1 ? nil : zoom, reading: isReading)
     }
 
     func zoom(_ zoom: Zoom) {
