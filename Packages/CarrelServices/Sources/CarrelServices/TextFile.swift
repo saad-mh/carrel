@@ -24,17 +24,26 @@ public enum TextFile {
     }
 
     public static func read(_ url: URL) throws -> String {
+        try decode(contents(of: url)).text
+    }
+
+    static func contents(of url: URL) throws -> Data {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         // read one byte past the limit rather than trusting a size that can change
         let data = try handle.read(upToCount: limit + 1) ?? Data()
         guard data.count <= limit else { throw Failure.tooLarge }
+        return data
+    }
+
+    /// the encoding comes back too, so an edited file can be written as it was found.
+    static func decode(_ data: Data) throws -> (text: String, encoding: String.Encoding) {
         if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]),
-           let text = String(data: data, encoding: .utf16) { return text }
+           let text = String(data: data, encoding: .utf16) { return (text, .utf16) }
         guard !data.contains(0) else { throw Failure.notText }
-        if let text = String(data: data, encoding: .utf8) { return text }
-        guard let text = String(data: data, encoding: .windowsCP1252) ?? String(data: data, encoding: .isoLatin1)
-        else { throw Failure.notText }
-        return text
+        for encoding in [String.Encoding.utf8, .windowsCP1252, .isoLatin1] {
+            if let text = String(data: data, encoding: encoding) { return (text, encoding) }
+        }
+        throw Failure.notText
     }
 }
