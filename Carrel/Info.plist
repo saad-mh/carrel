@@ -2,13 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- fill these in to turn on "report a problem" and updates; see scripts/release.sh -->
+	<!-- where "report a problem" and updates go; see scripts/release.sh -->
 	<key>CarrelRepository</key>
-	<string></string>
+	<string>https://github.com/saad-mh/carrel</string>
 	<key>SUFeedURL</key>
-	<string></string>
+	<string>https://github.com/saad-mh/carrel/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string></string>
+	<string>PlkdiOuauTsYDaRSFYBnVDZBk25FYYXVT+s8lbV2//0=</string>
 	<!-- sparkle installs through a helper, as the app is sandboxed -->
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
