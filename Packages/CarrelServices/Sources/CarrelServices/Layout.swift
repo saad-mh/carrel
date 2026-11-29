@@ -122,6 +122,11 @@ public indirect enum Node: Codable, Equatable, Sendable {
         }
     }
 
+    public var splitIDs: [UUID] {
+        guard case .split(let split) = self else { return [] }
+        return [split.id] + split.children.flatMap(\.splitIDs)
+    }
+
     func mapPanes(_ transform: (Pane) -> Node?) -> Node? {
         switch self {
         case .pane(let pane):
@@ -362,15 +367,20 @@ public struct Layout: Codable, Equatable, Sendable {
         if source.id == paneID && (edge == nil || source.tabs.count == 1) { return }
         let before = self
         close(tabID)
-        if let edge {
-            if split(paneID, edge: edge, with: tab) == nil { self = before }
-        } else {
-            update(paneID) {
-                $0.tabs.append(tab)
-                $0.active = tab.id
-            }
-            focused = paneID
+        if !place(tab, in: paneID, edge: edge) { self = before }
+    }
+
+    /// puts a tab that is in no pane into one, or into a new pane at its edge.
+    /// false when that would pass the pane limit.
+    mutating func place(_ tab: Tab, in paneID: UUID, edge: Edge?) -> Bool {
+        if let edge { return split(paneID, edge: edge, with: tab) != nil }
+        guard pane(paneID) != nil else { return false }
+        update(paneID) {
+            $0.tabs.append(tab)
+            $0.active = tab.id
         }
+        focused = paneID
+        return true
     }
 
     /// keeps every tab: panes fill the new slots in order, extras merge into the first.
