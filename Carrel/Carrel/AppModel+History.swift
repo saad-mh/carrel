@@ -42,6 +42,7 @@ extension AppModel {
     }
 
     func retitle(page url: URL, title: String) {
+        guard keepsLog else { return }
         let address = storedAddress(url)
         guard log.entries.first(where: { $0.location == address }).map({ $0.title != title }) == true else { return }
         editLog { $0.retitle(address, to: title) }
@@ -88,6 +89,8 @@ extension AppModel {
     func clearLog() {
         editLog { $0 = History() }
         saveLog()
+        // a history once set aside as unreadable still holds addresses
+        try? FileManager.default.removeItem(at: logStore.url.appendingPathExtension("unreadable"))
     }
 
     func confirmClearingLog() {
@@ -117,7 +120,8 @@ extension AppModel {
 
     func fileExists(_ entry: HistoryEntry) -> Bool {
         var found = false
-        withAccess(to: entry) { found = FileManager.default.fileExists(atPath: $0.path) }
+        // looking must not try to mount a drive that is away
+        withAccess(to: entry, options: .withoutMounting) { found = FileManager.default.fileExists(atPath: $0.path) }
         return found
     }
 
@@ -126,11 +130,12 @@ extension AppModel {
     }
 
     /// the entry's own path, with whatever sandbox access its bookmark or a linked folder gives.
-    private func withAccess(to entry: HistoryEntry, _ work: (URL) -> Void) {
+    private func withAccess(to entry: HistoryEntry, options: URL.BookmarkResolutionOptions = [],
+                            _ work: (URL) -> Void) {
         var stale = false
         let url = URL(fileURLWithPath: entry.location)
         if let bookmark = entry.bookmark,
-           let saved = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutUI],
+           let saved = try? URL(resolvingBookmarkData: bookmark, options: options.union([.withSecurityScope, .withoutUI]),
                                 bookmarkDataIsStale: &stale),
            // a bookmark follows a moved file, but the entry is about this path
            saved.path == url.path, saved.startAccessingSecurityScopedResource() {

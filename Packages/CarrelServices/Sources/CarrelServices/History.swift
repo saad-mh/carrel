@@ -26,7 +26,7 @@ public enum HistoryKind: String, Codable, CaseIterable, Sendable {
     }
 }
 
-public struct HistoryEntry: Codable, Equatable, Identifiable, Sendable {
+public struct HistoryEntry: Codable, Hashable, Identifiable, Sendable {
     public var id = UUID()
     public var kind: HistoryKind
     public var title: String
@@ -101,7 +101,7 @@ public struct History: Equatable, Sendable {
         var found = kinds.isEmpty ? entries : entries.filter { kinds.contains($0.kind) }
         if !query.allSatisfy(\.isWhitespace) {
             let items = found.map {
-                Fuzzy.Item(url: URL(fileURLWithPath: "/" + $0.id.uuidString), label: $0.location + "/" + $0.title)
+                Fuzzy.Item(url: URL(filePath: "/" + $0.id.uuidString, directoryHint: .notDirectory), label: $0.location + "/" + $0.title)
             }
             let hits = Set(Fuzzy.search(query, in: items, limit: items.count).map(\.url.lastPathComponent))
             found = found.filter { hits.contains($0.id.uuidString) }

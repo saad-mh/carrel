@@ -69,7 +69,7 @@ final class WebViewer: NSObject, DocumentViewer, WKNavigationDelegate, WKUIDeleg
         page = tab.web?.scheme == "about" ? nil : tab.web
         address = page?.absoluteString ?? ""
         // a restored page is not a new visit
-        visited = model.unvisited.remove(tab.id) == nil ? page : nil
+        visited = model.unvisited.contains(tab.id) ? nil : page
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
@@ -130,6 +130,8 @@ final class WebViewer: NSObject, DocumentViewer, WKNavigationDelegate, WKUIDeleg
     private func visit() {
         guard let url = view.url, url != visited else { return }
         visited = url
+        // only now: a tab hidden before its page arrived is still unvisited
+        model?.unvisited.remove(tab)
         model?.record(page: url, title: view.title)
     }
 

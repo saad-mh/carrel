@@ -132,6 +132,8 @@ private struct HistoryRow: View {
         return folder == home || folder.hasPrefix(home + "/") ? "~" + folder.dropFirst(home.count) : folder
     }
 
+    private func check() { missing = !web && !model.fileExists(entry) }
+
     var body: some View {
         Button { model.reopen(entry, from: tab) } label: {
             HStack(spacing: 8) {
@@ -161,7 +163,11 @@ private struct HistoryRow: View {
         .buttonStyle(.plain)
         .opacity(missing ? 0.5 : 1)
         .help(entry.location)
-        .task(id: entry.location) { missing = !web && !model.fileExists(entry) }
+        .task(id: entry) { check() }
+        // files come and go while carrel is in the background
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            check()
+        }
         .contextMenu {
             Button("Open in New Tab") { model.reopen(entry, from: tab) }
                 .disabled(missing)

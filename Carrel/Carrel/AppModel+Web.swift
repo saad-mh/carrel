@@ -12,15 +12,22 @@ import CarrelServices
 /// web tabs and bookmarks.
 extension AppModel {
     func openWeb(_ url: URL, in pane: UUID? = nil) {
-        let tab = Tab(path: url.absoluteString)
-        unvisited.insert(tab.id)
-        change { $0.open(tab, in: pane) }
+        openPage(url) { $0.open($1, in: pane) }
     }
 
     func openLink(_ url: URL, from tab: UUID) {
+        openPage(url) { $0.open($1, beside: tab) }
+    }
+
+    private func openPage(_ url: URL, _ place: (inout Layout, Tab) -> Void) {
         let new = Tab(path: url.absoluteString)
         unvisited.insert(new.id)
-        change { $0.open(new, beside: tab) }
+        change { place(&$0, new) }
+        // a tab already showing the page comes forward without loading, so count it here
+        if layout.tab(new.id) == nil {
+            unvisited.remove(new.id)
+            record(page: url, title: layout.focusedPane.activeTab?.view.title)
+        }
     }
 
     func newWebTab() {
