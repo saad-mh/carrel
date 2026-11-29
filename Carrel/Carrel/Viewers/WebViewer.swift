@@ -45,6 +45,8 @@ final class WebViewer: NSObject, DocumentViewer, WKNavigationDelegate, WKUIDeleg
 
     var address = ""
     private(set) var page: URL?
+    /// the address last put into the history.
+    @ObservationIgnored private var visited: URL?
     private(set) var canGoBack = false
     private(set) var canGoForward = false
     private(set) var isLoading = false
@@ -66,13 +68,19 @@ final class WebViewer: NSObject, DocumentViewer, WKNavigationDelegate, WKUIDeleg
 
         page = tab.web?.scheme == "about" ? nil : tab.web
         address = page?.absoluteString ?? ""
+        // a restored page is not a new visit
+        visited = model.unvisited.remove(tab.id) == nil ? page : nil
         view.navigationDelegate = self
         view.uiDelegate = self
         view.allowsBackForwardNavigationGestures = true
         view.pageZoom = tab.view.zoom ?? 1
 
         observations = [
-            watch(\.url) { $0.moved() },
+            watch(\.url) {
+                $0.moved()
+                // pages that change address without loading
+                if !$0.view.isLoading { $0.visit() }
+            },
             watch(\.title) { $0.moved() },
             watch(\.canGoBack) { $0.canGoBack = $0.view.canGoBack },
             watch(\.canGoForward) { $0.canGoForward = $0.view.canGoForward },
@@ -114,6 +122,15 @@ final class WebViewer: NSObject, DocumentViewer, WKNavigationDelegate, WKUIDeleg
             address = url.absoluteString
         }
         model?.webMoved(tab, to: view.url, view: capture())
+        if let url = view.url, url == visited, let title = view.title, !title.isEmpty {
+            model?.retitle(page: url, title: title)
+        }
+    }
+
+    private func visit() {
+        guard let url = view.url, url != visited else { return }
+        visited = url
+        model?.record(page: url, title: view.title)
     }
 
     /// back and forward, kept while the tab is out of view.
@@ -214,6 +231,10 @@ final class WebViewer: NSObject, DocumentViewer, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         model?.downloads.take(download)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        visit()
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {

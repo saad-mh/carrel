@@ -32,6 +32,11 @@ final class AppModel {
     /// back and forward history of web tabs that are not on screen.
     @ObservationIgnored var history: [UUID: Any] = [:]
     @ObservationIgnored let bookmarkStore: BookmarkStore
+    var log: History
+    @ObservationIgnored let logStore: HistoryStore
+    @ObservationIgnored var logChanged = false
+    /// web tabs just opened, whose first page goes into the history. restored ones don't.
+    @ObservationIgnored var unvisited: Set<UUID> = []
 
     /// notes being edited, by path.
     var notes: [String: NoteFile] = [:]
@@ -57,10 +62,13 @@ final class AppModel {
         vault = VaultModel(directory: directory)
         bookmarkStore = BookmarkStore(url: directory.appending(path: "bookmarks.json"))
         bookmarks = bookmarkStore.load()
+        logStore = HistoryStore(url: directory.appending(path: "history.json"))
+        log = logStore.load()
         let restored = store.load()
         layout = restored ?? Layout()
         saved = restored
         downloads.open = { [weak self] in self?.open([$0]) }
+        editLog { _ in } // drops what has outlived the retention setting
         // a crash or forced quit loses a few seconds of scrolling at most
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.save() }
@@ -104,6 +112,7 @@ final class AppModel {
         for url in files where !url.hasDirectoryPath {
             let tab = makeTab(url)
             change { $0.open(tab, in: pane) }
+            record(file: url, bookmark: tab.bookmark)
             // new notes are renamed within seconds, which would strand the entry
             if recent { noteRecent(url) }
         }
@@ -114,6 +123,15 @@ final class AppModel {
         guard layout.canSplit, !url.hasDirectoryPath else { return open([url], in: pane) }
         let tab = makeTab(url)
         change { $0.split(pane, edge: edge, with: tab) }
+        record(file: url, bookmark: tab.bookmark)
+        noteRecent(url)
+    }
+
+    /// in another pane than the tab it came from, or a new one.
+    func open(_ url: URL, beside source: UUID) {
+        let tab = makeTab(url)
+        change { $0.open(tab, beside: source) }
+        record(file: url, bookmark: tab.bookmark)
         noteRecent(url)
     }
 
@@ -122,9 +140,11 @@ final class AppModel {
         vault.access(url) { open([$0]) }
     }
 
+    var playground: URL { directory.appending(path: "Playground.md") }
+
     /// the practice page, copied out of the app so it can be edited.
     func openPlayground() {
-        let url = directory.appending(path: "Playground.md")
+        let url = playground
         do {
             if !FileManager.default.fileExists(atPath: url.path),
                let original = Bundle.main.url(forResource: "Playground", withExtension: "md") {
@@ -214,6 +234,7 @@ final class AppModel {
     func refreshBookmarks(_ url: URL) {
         guard let bookmark = try? url.bookmarkData(options: .withSecurityScope) else { return }
         change { $0.setBookmark(bookmark, forPath: url.path) }
+        editLog { $0.setBookmark(bookmark, for: url.path) }
     }
 
     /// follows a renamed file in every tab showing it.
@@ -223,6 +244,7 @@ final class AppModel {
             urls.removeValue(forKey: tab.id)?.stopAccessingSecurityScopedResource()
             layout.relocate(tab.id, to: url.path)
         }
+        editLog { $0.relocate(path, to: url.path, title: url.lastPathComponent) }
         refreshBookmarks(url)
         vault.relocate(path, to: url)
     }
@@ -252,6 +274,7 @@ final class AppModel {
     }
 
     func save() {
+        saveLog()
         capture()
         guard layout != saved else { return }
         do {
