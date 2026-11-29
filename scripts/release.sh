@@ -54,8 +54,45 @@ for package in "$derived"/SourcePackages/checkouts/*; do
         [ -f "$license" ] && cp "$license" "$out/dmg/Licenses/$(basename "$package").txt" && break
     done
 done
-hdiutil create -quiet -volname Carrel -srcfolder "$out/dmg" -format UDZO "$dmg"
+
+# lay the window out in finder on a writable copy, then compress it. the layout is finder's
+# own, so it needs a logged-in session and automation rights for the terminal.
+rw=$out/rw.dmg
+size=$(( $(du -sm "$out/dmg" | cut -f1) + 20 ))
+hdiutil create -quiet -volname Carrel -srcfolder "$out/dmg" -format UDRW -size "${size}m" "$rw"
 rm -rf "$out/dmg"
+mkdir "$out/mnt"
+hdiutil attach -quiet -readwrite -noverify -noautoopen -mountpoint "$out/mnt" "$rw"
+mkdir "$out/mnt/.background"
+cp scripts/dmg/background.tiff "$out/mnt/.background/background.tiff"
+# finder names a disk after its mount folder, so address it by path rather than by name
+osascript - "$out/mnt" <<'APPLESCRIPT'
+on run argv
+    tell application "Finder"
+        set d to disk of (POSIX file (item 1 of argv) as alias)
+        open d
+        set w to container window of d
+        set current view of w to icon view
+        set toolbar visible of w to false
+        set statusbar visible of w to false
+        set bounds of w to {100, 100, 640, 480}
+        set opts to icon view options of w
+        set arrangement of opts to not arranged
+        set icon size of opts to 128
+        set background picture of opts to file ".background:background.tiff" of d
+        set position of item "Carrel.app" of w to {140, 180}
+        set position of item "Applications" of w to {400, 180}
+        update d without registering applications
+        delay 2
+        close w
+    end tell
+end run
+APPLESCRIPT
+sync
+hdiutil detach -quiet "$out/mnt" || hdiutil detach -quiet -force "$out/mnt"
+hdiutil convert -quiet "$rw" -format UDZO -imagekey zlib-level=9 -o "$dmg"
+rm -f "$rw"
+rmdir "$out/mnt"
 
 if [ $signed = yes ]; then
     xcrun notarytool submit "$dmg" --keychain-profile carrel --wait
