@@ -171,6 +171,11 @@ final class RatioSplitView: NSSplitView, NSSplitViewDelegate {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    // appkit asks the delegate about this one, and we are the delegate: it would recurse forever
+    override func responds(to selector: Selector!) -> Bool {
+        selector != #selector(NSSplitViewController.toggleSidebar(_:)) && super.responds(to: selector)
+    }
+
     override func layout() {
         super.layout()
         applyRatios()
