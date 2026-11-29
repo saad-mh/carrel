@@ -7,6 +7,7 @@
 //
 
 import AVFoundation
+import CarrelServices
 import KeyboardShortcuts
 import Sparkle
 import SwiftUI
@@ -17,6 +18,12 @@ struct SettingsView: View {
     @AppStorage(ContentBlocker.key) private var blocking = true
     @AppStorage(Speaker.voiceKey) private var voice = ""
     @AppStorage(SettingsView.menuBarKey) private var menuBar = false
+
+    @AppStorage(HistoryKeys.keep) private var keepHistory = true
+    @AppStorage(HistoryKeys.days) private var historyDays = 0
+    @AppStorage(HistoryKeys.queries) private var keepQueries = false
+    @AppStorage(HistoryKeys.listedOnly) private var listedOnly = false
+    @AppStorage(HistoryKeys.hosts) private var queryHosts = ""
 
     static let menuBarKey = "menuBarItem"
 
@@ -46,6 +53,32 @@ struct SettingsView: View {
             }
             Section("Web") {
                 Toggle("Block ads and trackers in new web tabs", isOn: $blocking)
+            }
+            Section("History") {
+                Toggle("Keep history", isOn: $keepHistory)
+                if keepHistory {
+                    Picker("Keep entries", selection: $historyDays) {
+                        Text("Forever").tag(0)
+                        Text("30 Days").tag(30)
+                        Text("90 Days").tag(90)
+                    }
+                    .onChange(of: historyDays) { model.editLog { _ in } }
+                    Picker("Query strings in addresses", selection: $keepQueries) {
+                        Text("Drop").tag(false)
+                        Text("Keep").tag(true)
+                    }
+                    if keepQueries {
+                        Picker("Keep them for", selection: $listedOnly) {
+                            Text("All Addresses").tag(false)
+                            Text("Listed Hosts").tag(true)
+                        }
+                        if listedOnly {
+                            TextField("Hosts", text: $queryHosts, prompt: Text("example.com, school.edu"))
+                        }
+                    }
+                    Button("Clear History…") { model.confirmClearingLog() }
+                        .disabled(model.log.entries.isEmpty)
+                }
             }
             if let updater = Updates.updater?.updater {
                 Section("Updates") {
