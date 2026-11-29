@@ -29,7 +29,7 @@ struct CarrelApp: App {
             Button("Quick Note") { delegate.quickNote.toggle() }
             Button("Open Carrel") {
                 NSApp.activate(ignoringOtherApps: true)
-                delegate.model.window?.makeKeyAndOrderFront(nil)
+                delegate.model.showWindow()
             }
             Divider()
             Button("Quit Carrel") { NSApp.terminate(nil) }
@@ -61,11 +61,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.open(urls)
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard let window = model.window, !window.isVisible else { return true }
+        model.showWindow()
+        return false
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         model.confirmDiscarding(Array(model.unsaved.values)) ? .terminateNow : .terminateCancel
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !model.keepsRunning
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         model.notes.values.forEach { $0.flush() }

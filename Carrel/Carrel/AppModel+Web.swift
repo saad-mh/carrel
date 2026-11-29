@@ -31,6 +31,7 @@ extension AppModel {
     }
 
     func newWebTab() {
+        showWindow()
         openWeb(URL(string: "about:blank")!)
     }
 

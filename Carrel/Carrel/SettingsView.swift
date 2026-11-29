@@ -18,6 +18,7 @@ struct SettingsView: View {
     @AppStorage(ContentBlocker.key) private var blocking = true
     @AppStorage(Speaker.voiceKey) private var voice = ""
     @AppStorage(SettingsView.menuBarKey) private var menuBar = false
+    @AppStorage(SettingsView.keepRunningKey) private var keepRunning = true
 
     @AppStorage(HistoryKeys.keep) private var keepHistory = true
     @AppStorage(HistoryKeys.days) private var historyDays = 0
@@ -26,9 +27,13 @@ struct SettingsView: View {
     @AppStorage(HistoryKeys.hosts) private var queryHosts = ""
 
     static let menuBarKey = "menuBarItem"
+    static let keepRunningKey = "keepRunning"
 
     var body: some View {
         Form {
+            Section("General") {
+                Toggle("Keep Carrel running when its window is closed", isOn: $keepRunning)
+            }
             Section("Notes") {
                 LabeledContent("Notes folder") {
                     Text(model.notesFolder?.lastPathComponent ?? "Not chosen")

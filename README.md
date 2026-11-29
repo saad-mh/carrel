@@ -13,6 +13,8 @@ xlsx, csv and tsv open as a read-only grid with sheet tabs, frozen panes, copy a
 
 pptx slides are drawn one at a time beside thumbnails and speaker notes, with find and copy. charts, smartart, video and animations are left out. office fonts that macos lacks are substituted, so lines may break differently.
 
+closing the window leaves carrel running until you quit it with ⌘Q, so it comes back where you left it. settings can have closing quit instead.
+
 ## folders
 add folders to the sidebar to browse them as trees. ⌘K finds a file by a few letters of its name or path, and anything can be pinned from its tab or sidebar row. carrel keeps only an index of file names, and rescans when you come back to it. removing a folder leaves its files alone.
 

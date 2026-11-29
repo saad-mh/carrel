@@ -75,6 +75,13 @@ final class AppModel {
         }
     }
 
+    // MARK: - window
+
+    /// on unless turned off in settings.
+    var keepsRunning: Bool { UserDefaults.standard.object(forKey: SettingsView.keepRunningKey) as? Bool ?? true }
+
+    func showWindow() { window?.makeKeyAndOrderFront(nil) }
+
     // MARK: - changing the workspace
 
     /// every change goes through here, so viewers record their place before views move.
@@ -109,6 +116,7 @@ final class AppModel {
     }
 
     func open(_ files: [URL], in pane: UUID? = nil, recent: Bool = true) {
+        showWindow()
         for url in files where !url.hasDirectoryPath {
             let tab = makeTab(url)
             change { $0.open(tab, in: pane) }
@@ -183,6 +191,8 @@ final class AppModel {
         if let key = NSApp.keyWindow, let window, key !== window, key.styleMask.contains(.closable) {
             return key.performClose(nil)
         }
+        // never close tabs nobody can see
+        if window?.isVisible == false { return }
         let pane = layout.focusedPane
         if let tab = pane.active {
             close(tab)

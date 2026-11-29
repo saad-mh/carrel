@@ -33,7 +33,10 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n")
             Button("Open…") { model.choose() }
                 .keyboardShortcut("o")
-            Button("Quick Open…") { model.switching = true }
+            Button("Quick Open…") {
+                model.showWindow()
+                model.switching = true
+            }
                 .keyboardShortcut("k")
             Button("Add Folder…") { model.vault.choose() }
             Menu("Open Recent") {

@@ -22,6 +22,7 @@ extension AppModel {
     private var keepsLog: Bool { UserDefaults.standard.object(forKey: HistoryKeys.keep) as? Bool ?? true }
 
     func openHistory() {
+        showWindow()
         change { $0.open(Tab(path: Tab.historyPath)) }
     }
 

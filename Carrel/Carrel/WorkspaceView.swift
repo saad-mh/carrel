@@ -63,10 +63,10 @@ final class SplitTreeController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         model.window = view.window
-        // closing the window quits; ask about unsaved changes while the window is still there
+        // the window is hidden or the app quits, so unsaved changes are never left without a window
         let close = view.window?.standardWindowButton(.closeButton)
-        close?.target = NSApp
-        close?.action = #selector(NSApplication.terminate(_:))
+        close?.target = self
+        close?.action = #selector(closeWindow)
         // appkit document views swallow clicks, so watch for them here to track focus
         monitor = monitor ?? NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             if let self, event.window == self.view.window {
@@ -77,6 +77,23 @@ final class SplitTreeController: NSViewController {
             }
             return event
         }
+    }
+
+    @objc private func closeWindow() {
+        guard model.keepsRunning else { return NSApp.terminate(nil) }
+        guard let window = view.window else { return }
+        model.notes.values.forEach { $0.flush() }
+        model.save()
+        // ordering out a full screen window leaves an empty space behind
+        guard window.styleMask.contains(.fullScreen) else { return window.orderOut(nil) }
+        var observer: NSObjectProtocol?
+        observer = NotificationCenter.default.addObserver(
+            forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main
+        ) { [weak window] _ in
+            observer.map(NotificationCenter.default.removeObserver)
+            MainActor.assumeIsolated { window?.orderOut(nil) }
+        }
+        window.toggleFullScreen(nil)
     }
 
     func show(_ root: Node) {
