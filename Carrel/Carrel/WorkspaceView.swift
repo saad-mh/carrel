@@ -12,45 +12,65 @@ import SwiftUI
 
 /// the sidebar beside the workspace.
 struct MainView: View {
-    @Bindable var model: AppModel
+    let model: AppModel
+    let window: UUID
+
+    @Environment(\.openWindow) private var openWindow
+    /// swiftui builds a window it never shows when finder opens a file; that one stays inert.
+    @State private var shown = false
 
     var body: some View {
         NavigationSplitView {
             SidebarView(model: model)
                 .navigationSplitViewColumnWidth(min: 160, ideal: 220, max: 400)
         } detail: {
-            WorkspaceView(model: model)
+            WorkspaceView(model: model, window: window) {
+                shown = true
+                model.openScene = { openWindow(id: "main", value: $0) }
+                model.restoreWindows()
+            }
                 .frame(minWidth: 640, minHeight: 420)
                 .safeAreaInset(edge: .bottom, spacing: 0) { SpeechBar(speaker: model.speaker) }
         }
-        .modifier(Tips(model: model))
-        .sheet(isPresented: $model.switching) { QuickSwitcher(model: model) }
+        .modifier(Tips(model: model, window: window, shown: shown))
+        .sheet(isPresented: Binding(get: { shown && model.switching == window },
+                                    set: { if !$0 { model.switching = nil } })) {
+            QuickSwitcher(model: model)
+        }
     }
 }
 
 /// draws the layout tree as nested `NSSplitView`s.
 struct WorkspaceView: NSViewControllerRepresentable {
     let model: AppModel
+    let window: UUID
+    let onShow: () -> Void
 
     func makeNSViewController(context: Context) -> SplitTreeController {
-        SplitTreeController(model: model)
+        SplitTreeController(model: model, window: window, onShow: onShow)
     }
 
     func updateNSViewController(_ controller: SplitTreeController, context: Context) {
-        controller.show(model.layout.root)
+        controller.show(model.layout(of: window).root)
     }
 }
 
 final class SplitTreeController: NSViewController {
     private let model: AppModel
+    private let window: UUID
+    private let onShow: () -> Void
+    private var appeared = false
+    private var observer: NSObjectProtocol?
     /// pane views outlive rebuilds, so documents stay loaded when the tree changes.
     private var panes: [UUID: NSView] = [:]
     private var splits: [UUID: RatioSplitView] = [:]
     private var shape = ""
     private var monitor: Any?
 
-    init(model: AppModel) {
+    init(model: AppModel, window: UUID, onShow: @escaping () -> Void) {
         self.model = model
+        self.window = window
+        self.onShow = onShow
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -62,8 +82,21 @@ final class SplitTreeController: NSViewController {
 
     override func viewDidAppear() {
         super.viewDidAppear()
-        model.window = view.window
-        // the window is hidden or the app quits, so unsaved changes are never left without a window
+        if !appeared, let screen = view.window {
+            appeared = true
+            model.attach(screen, as: window)
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didBecomeKeyNotification, object: screen, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if let self { self.model.activate(self.window) }
+                }
+            }
+            show(model.layout(of: window).root)
+            // outside this layout pass, as it changes swiftui state
+            DispatchQueue.main.async(execute: onShow)
+        }
+        // closing goes through the model, so unsaved changes are never left without a window
         let close = view.window?.standardWindowButton(.closeButton)
         close?.target = self
         close?.action = #selector(closeWindow)
@@ -79,24 +112,22 @@ final class SplitTreeController: NSViewController {
         }
     }
 
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        // a hidden window comes back; a closed one has left the session
+        guard model.windows[window] == nil else { return }
+        observer.map(NotificationCenter.default.removeObserver)
+        monitor.map(NSEvent.removeMonitor)
+        (observer, monitor) = (nil, nil)
+    }
+
     @objc private func closeWindow() {
-        guard model.keepsRunning else { return NSApp.terminate(nil) }
-        guard let window = view.window else { return }
-        model.notes.values.forEach { $0.flush() }
-        model.save()
-        // ordering out a full screen window leaves an empty space behind
-        guard window.styleMask.contains(.fullScreen) else { return window.orderOut(nil) }
-        var observer: NSObjectProtocol?
-        observer = NotificationCenter.default.addObserver(
-            forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main
-        ) { [weak window] _ in
-            observer.map(NotificationCenter.default.removeObserver)
-            MainActor.assumeIsolated { window?.orderOut(nil) }
-        }
-        window.toggleFullScreen(nil)
+        model.close(window: window)
     }
 
     func show(_ root: Node) {
+        // nothing is built for a window nobody sees, so it never claims a viewer
+        guard appeared else { return }
         let next = Self.shape(of: root)
         if next == shape {
             apply(root)

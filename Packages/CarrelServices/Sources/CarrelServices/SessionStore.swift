@@ -8,12 +8,21 @@
 
 import Foundation
 
-/// `session.json`: `{ "version": 1, "layout": { "root": …, "focused": … } }`
+/// `session.json`: `{ "version": 2, "windows": { "open": [ { "id": …, "layout": … } ], "closed": [ … ] } }`
 public struct SessionStore: Sendable {
-    static let version = 1
+    static let version = 2
+
+    private struct Version: Decodable {
+        var version: Int
+    }
 
     private struct File: Codable {
         var version: Int
+        var windows: Windows
+    }
+
+    /// before there were several windows.
+    private struct Single: Decodable {
         var layout: Layout
     }
 
@@ -22,14 +31,11 @@ public struct SessionStore: Sendable {
     public init(url: URL) { self.url = url }
 
     /// nil when there is no session. an unreadable one is set aside, never overwritten.
-    public func load() -> Layout? {
+    public func load() -> Windows? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        if let data = try? Data(contentsOf: url),
-           let file = try? JSONDecoder().decode(File.self, from: data),
-           file.version == Self.version {
-            var layout = file.layout
-            layout.repair()
-            return layout
+        if let data = try? Data(contentsOf: url), var windows = Self.decode(data) {
+            windows.repair()
+            return windows
         }
         let aside = url.appendingPathExtension("unreadable")
         try? FileManager.default.removeItem(at: aside)
@@ -37,10 +43,19 @@ public struct SessionStore: Sendable {
         return nil
     }
 
-    public func save(_ layout: Layout) throws {
+    private static func decode(_ data: Data) -> Windows? {
+        let decoder = JSONDecoder()
+        switch (try? decoder.decode(Version.self, from: data))?.version {
+        case 1: return (try? decoder.decode(Single.self, from: data)).map { Windows($0.layout) }
+        case version: return (try? decoder.decode(File.self, from: data))?.windows
+        default: return nil
+        }
+    }
+
+    public func save(_ windows: Windows) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(File(version: Self.version, layout: layout)).write(to: url, options: .atomic)
+        try encoder.encode(File(version: Self.version, windows: windows)).write(to: url, options: .atomic)
     }
 }

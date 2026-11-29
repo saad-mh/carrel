@@ -29,13 +29,19 @@ struct AppCommands: Commands {
             }
         }
         CommandGroup(replacing: .newItem) {
+            Button("New Window") { model.newWindow() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Reopen Closed Window") { model.reopenWindow() }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
+                .disabled(model.windows.closed.isEmpty)
+            Divider()
             Button("New Note") { model.newNote() }
                 .keyboardShortcut("n")
             Button("Open…") { model.choose() }
                 .keyboardShortcut("o")
             Button("Quick Open…") {
                 model.showWindow()
-                model.switching = true
+                model.switching = model.windows.current
             }
                 .keyboardShortcut("k")
             Button("Add Folder…") { model.vault.choose() }
@@ -176,12 +182,5 @@ struct AppCommands: Commands {
     private func arm(_ tool: Tool) {
         guard let view = pdf?.view, view.file.canAnnotate else { return }
         view.tool = view.tool == tool ? nil : tool
-    }
-}
-
-private extension Node {
-    var splitIDs: [UUID] {
-        guard case .split(let split) = self else { return [] }
-        return [split.id] + split.children.flatMap(\.splitIDs)
     }
 }

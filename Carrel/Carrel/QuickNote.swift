@@ -64,14 +64,14 @@ final class QuickNote: NSObject, NSWindowDelegate {
         file.rename()
         // an untouched note is not worth keeping
         if file.storage.length == 0, file.problem == nil,
-           !model.layout.panes.flatMap(\.tabs).contains(where: { $0.path == file.url.path }) {
+           !model.windows.tabs.contains(where: { $0.path == file.url.path }) {
             try? FileManager.default.removeItem(at: file.url)
         }
         panel?.contentView = nil
         panel = nil
         viewer = nil
         model.quickNote = nil
-        model.releaseNotes(keeping: model.layout.panes.flatMap(\.tabs).map(\.path))
+        model.releaseNotes(keeping: model.windows.tabs.map(\.path))
     }
 
     private final class Panel: NSPanel {

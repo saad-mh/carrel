@@ -19,7 +19,7 @@ enum HistoryKeys {
 
 /// what was opened in carrel. separate from the system's recents.
 extension AppModel {
-    private var keepsLog: Bool { UserDefaults.standard.object(forKey: HistoryKeys.keep) as? Bool ?? true }
+    var keepsLog: Bool { UserDefaults.standard.object(forKey: HistoryKeys.keep) as? Bool ?? true }
 
     func openHistory() {
         showWindow()
@@ -89,7 +89,8 @@ extension AppModel {
     /// system recents are left alone.
     func clearLog() {
         editLog { $0 = History() }
-        saveLog()
+        windows.forgetClosed()
+        save()
         // a history once set aside as unreadable still holds addresses
         try? FileManager.default.removeItem(at: logStore.url.appendingPathExtension("unreadable"))
     }
@@ -97,7 +98,7 @@ extension AppModel {
     func confirmClearingLog() {
         let alert = NSAlert()
         alert.messageText = "Clear all history?"
-        alert.informativeText = "Your files and bookmarks are not touched."
+        alert.informativeText = "Closed windows are forgotten too. Your files and bookmarks are not touched."
         alert.addButton(withTitle: "Clear History").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
         if alert.runModal() == .alertFirstButtonReturn { clearLog() }
@@ -107,7 +108,7 @@ extension AppModel {
 
     /// in a new tab beside the history tab's own, or in a split.
     func reopen(_ entry: HistoryEntry, from tab: UUID, split: Bool = false) {
-        let pane = layout.pane(containing: tab)?.id
+        let pane = pane(containing: tab)
         if entry.kind == .web {
             guard let url = URL(string: entry.location) else { return NSSound.beep() }
             if split { openLink(url, from: tab) } else { openWeb(url, in: pane) }

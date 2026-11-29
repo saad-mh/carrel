@@ -16,8 +16,13 @@ struct CarrelApp: App {
     @AppStorage(SettingsView.menuBarKey) private var menuBar = false
 
     var body: some Scene {
-        Window("Carrel", id: "main") {
-            MainView(model: delegate.model)
+        // carrel restores its own windows; one value per window in the session
+        WindowGroup("Carrel", id: "main", for: UUID.self) { $window in
+            MainView(model: delegate.model, window: window)
+                // an open window takes files from finder, so no extra one is made for them
+                .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+        } defaultValue: {
+            delegate.model.windows.current
         }
         .commands { AppCommands(model: delegate.model) }
         Settings { SettingsView(model: delegate.model) }
@@ -41,13 +46,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     lazy var quickNote = QuickNote(model: model)
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: ["NSQuitAlwaysKeepsWindows": false])
+        // native window tabs would close windows behind carrel's back
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let quickNote = quickNote
         _ = Updates.updater // starts the schedule, if the user allowed one
         KeyboardShortcuts.onKeyDown(for: .quickNote) { quickNote.toggle() }
         // first launch only, and never over files already open
         let shown = "playgroundShown"
-        if !UserDefaults.standard.bool(forKey: shown), model.layout.panes.allSatisfy(\.tabs.isEmpty) {
+        if !UserDefaults.standard.bool(forKey: shown), model.windows.tabs.isEmpty {
             model.openPlayground()
         }
         UserDefaults.standard.set(true, forKey: shown)
@@ -62,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        guard let window = model.window, !window.isVisible else { return true }
+        guard model.hidden != nil else { return true }
         model.showWindow()
         return false
     }

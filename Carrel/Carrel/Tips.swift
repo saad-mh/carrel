@@ -25,20 +25,22 @@ enum Tip: String {
 /// watches the workspace, so features need not know about tips.
 struct Tips: ViewModifier {
     let model: AppModel
+    let window: UUID
+    let shown: Bool
     @AppStorage(Tip.seenKey) private var seen = ""
     @State private var showing: Tip?
 
     func body(content: Content) -> some View {
         content
             .onChange(of: model.notes.count) { old, new in if new > old { teach(.note) } }
-            .onChange(of: model.layout.panes.count) { old, new in if new > old { teach(.split) } }
+            .onChange(of: model.layout(of: window).panes.count) { old, new in if new > old { teach(.split) } }
             .onChange(of: model.unsaved.count) { old, new in if new > old { teach(.annotate) } }
-            .onChange(of: model.layout.panes.flatMap(\.tabs).filter { $0.web != nil }.count) { old, new in
+            .onChange(of: model.layout(of: window).panes.flatMap(\.tabs).filter { $0.web != nil }.count) { old, new in
                 if new > old { teach(.web) }
             }
             .onChange(of: model.speaker.isActive) { _, active in if active { teach(.speech) } }
             // once the switcher closes, so it doesn't cover the tip
-            .onChange(of: model.switching) { _, open in if !open { teach(.switcher) } }
+            .onChange(of: model.switching) { old, new in if old == window, new == nil { teach(.switcher) } }
             .onChange(of: model.vault.folders.count) { old, new in if new > old { teach(.folder) } }
             .overlay(alignment: .bottomTrailing) {
                 if let showing {
@@ -64,6 +66,8 @@ struct Tips: ViewModifier {
     }
 
     private func teach(_ tip: Tip) {
+        // in the window being used, not every one
+        guard shown, model.windows.current == window else { return }
         var names = Set(seen.split(separator: ",").map(String.init))
         guard names.insert("\(tip)").inserted else { return }
         seen = names.sorted().joined(separator: ",")

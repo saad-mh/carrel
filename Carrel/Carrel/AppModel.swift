@@ -12,7 +12,8 @@ import Observation
 
 @Observable
 final class AppModel {
-    private(set) var layout: Layout
+    /// every window's layout. menus and the sidebar act on the current one.
+    var windows: Windows
     private(set) var recents = NSDocumentController.shared.recentDocumentURLs
 
     /// pdfs with unsaved annotations, by path.
@@ -24,8 +25,8 @@ final class AppModel {
     @ObservationIgnored let pdfStore: PDFStore
     let vault: VaultModel
     let speaker = Speaker()
-    /// the ⌘K sheet is up.
-    var switching = false
+    /// the window whose ⌘K sheet is up.
+    var switching: UUID?
 
     var bookmarks: [Bookmark]
     let downloads = Downloads()
@@ -49,9 +50,17 @@ final class AppModel {
     /// viewers on screen, by tab. only they hold a loaded document.
     @ObservationIgnored var live: [UUID: DocumentViewer] = [:]
     @ObservationIgnored private var urls: [UUID: URL] = [:]
-    @ObservationIgnored private var saved: Layout?
+    @ObservationIgnored private var saved: Windows?
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored weak var window: NSWindow?
+    /// the windows on screen, or hidden.
+    @ObservationIgnored var screen: [UUID: WeakWindow] = [:]
+    /// the last window, closed but kept for the dock icon to bring back.
+    @ObservationIgnored var hidden: UUID?
+    /// swiftui's way to open a window, handed over by the first one to appear.
+    @ObservationIgnored var openScene: (UUID) -> Void = { _ in }
+    /// the window to put in front once the restored ones are all up.
+    @ObservationIgnored var frontAfterRestore: UUID?
+    @ObservationIgnored var restored = false
     @ObservationIgnored private let store: SessionStore
 
     init(directory: URL = URL.applicationSupportDirectory.appending(path: "Carrel")) {
@@ -64,9 +73,9 @@ final class AppModel {
         bookmarks = bookmarkStore.load()
         logStore = HistoryStore(url: directory.appending(path: "history.json"))
         log = logStore.load()
-        let restored = store.load()
-        layout = restored ?? Layout()
-        saved = restored
+        let session = store.load()
+        windows = session ?? Windows()
+        saved = session
         downloads.open = { [weak self] in self?.open([$0]) }
         editLog { _ in } // drops what has outlived the retention setting
         // a crash or forced quit loses a few seconds of scrolling at most
@@ -75,51 +84,79 @@ final class AppModel {
         }
     }
 
-    // MARK: - window
-
-    /// on unless turned off in settings.
-    var keepsRunning: Bool { UserDefaults.standard.object(forKey: SettingsView.keepRunningKey) as? Bool ?? true }
-
-    func showWindow() { window?.makeKeyAndOrderFront(nil) }
-
     // MARK: - changing the workspace
 
+    /// the current window's.
+    var layout: Layout { windows.currentLayout }
+
+    func layout(of window: UUID) -> Layout { windows[window] ?? Layout() }
+
+    /// in whichever window it is.
+    func pane(_ id: UUID) -> Pane? { windows.window(owning: id).flatMap { windows[$0]?.pane(id) } }
+
+    func pane(containing tab: UUID) -> UUID? {
+        windows.window(owning: tab).flatMap { windows[$0]?.pane(containing: tab)?.id }
+    }
+
     /// every change goes through here, so viewers record their place before views move.
-    func change(_ edit: (inout Layout) -> Void) {
+    /// `id` is a pane or tab in the window to change; without one it is the current window.
+    func change(in id: UUID? = nil, _ edit: (inout Layout) -> Void) {
         capture()
-        edit(&layout)
-        let open = Set(layout.panes.flatMap(\.tabs).map(\.id))
+        self.edit(id, edit)
+        settle()
+    }
+
+    /// a tab dropped on a pane, perhaps another window's.
+    func move(_ tab: UUID, to pane: UUID, edge: CarrelServices.Edge? = nil) {
+        capture()
+        windows.move(tab, to: pane, edge: edge)
+        showWindow()
+        settle()
+    }
+
+    private func edit(_ id: UUID?, _ edit: (inout Layout) -> Void) {
+        let window = id.flatMap { windows.window(owning: $0) } ?? windows.current
+        guard var next = windows[window] else { return }
+        edit(&next)
+        if next != windows[window] { windows[window] = next }
+    }
+
+    /// lets go of whatever no window shows any more.
+    func settle() {
+        let tabs = windows.tabs
+        let open = Set(tabs.map(\.id))
         for (id, url) in urls where !open.contains(id) {
             url.stopAccessingSecurityScopedResource()
             urls[id] = nil
         }
         history = history.filter { open.contains($0.key) }
         if let tab = speaker.tab, !open.contains(tab) { speaker.stop() }
-        releaseNotes(keeping: layout.panes.flatMap(\.tabs).map(\.path))
+        releaseNotes(keeping: tabs.map(\.path))
         save()
     }
 
     /// divider drags: no viewer moves, so nothing to capture.
     func setRatios(_ ratios: [Double], for split: UUID) {
-        var next = layout
-        next.setRatios(ratios, for: split)
-        if next != layout { layout = next }
+        edit(split) { $0.setRatios(ratios, for: split) }
     }
 
     /// a change within a tab: nothing opens, closes or moves.
-    func update(_ next: Layout) {
-        if next != layout { layout = next }
+    func update(_ tab: UUID, _ change: (inout Layout) -> Void) {
+        guard windows.window(owning: tab) != nil else { return }
+        edit(tab, change)
     }
 
     func focus(_ pane: UUID) {
-        if layout.focused != pane { layout.focused = pane }
+        guard let window = windows.window(owning: pane) else { return }
+        if windows.current != window { windows.focus(window) }
+        edit(pane) { $0.focused = pane }
     }
 
     func open(_ files: [URL], in pane: UUID? = nil, recent: Bool = true) {
         showWindow()
         for url in files where !url.hasDirectoryPath {
             let tab = makeTab(url)
-            change { $0.open(tab, in: pane) }
+            change(in: pane) { $0.open(tab, in: pane) }
             record(file: url, bookmark: tab.bookmark)
             // new notes are renamed within seconds, which would strand the entry
             if recent { noteRecent(url) }
@@ -128,9 +165,9 @@ final class AppModel {
 
     /// a file dropped on a pane's edge opens in a new pane there.
     func open(_ url: URL, splitting pane: UUID, edge: CarrelServices.Edge) {
-        guard layout.canSplit, !url.hasDirectoryPath else { return open([url], in: pane) }
+        guard windows.window(owning: pane).map({ layout(of: $0).canSplit }) == true, !url.hasDirectoryPath else { return open([url], in: pane) }
         let tab = makeTab(url)
-        change { $0.split(pane, edge: edge, with: tab) }
+        change(in: pane) { $0.split(pane, edge: edge, with: tab) }
         record(file: url, bookmark: tab.bookmark)
         noteRecent(url)
     }
@@ -138,7 +175,7 @@ final class AppModel {
     /// in another pane than the tab it came from, or a new one.
     func open(_ url: URL, beside source: UUID) {
         let tab = makeTab(url)
-        change { $0.open(tab, beside: source) }
+        change(in: source) { $0.open(tab, beside: source) }
         record(file: url, bookmark: tab.bookmark)
         noteRecent(url)
     }
@@ -174,25 +211,26 @@ final class AppModel {
     /// asks first when this is the last tab on a file with unsaved changes.
     func close(_ id: UUID) {
         // naming and saving the note first means the tab closes on its final path
-        if let tab = layout.tab(id) { openNote(at: tab.path)?.rename() }
-        guard let tab = layout.tab(id) else { return }
+        if let tab = windows.tab(id) { openNote(at: tab.path)?.rename() }
+        guard let tab = windows.tab(id) else { return }
         if let file = unsavedFile(at: tab.path) {
-            if let other = layout.panes.flatMap(\.tabs).first(where: { $0.id != id && $0.path == tab.path }) {
+            if let other = windows.tabs.first(where: { $0.id != id && $0.path == tab.path }) {
                 _ = url(for: other) // the file stays open there, so keep access to it
             } else if !confirmDiscarding([file]) {
                 return
             }
         }
-        change { $0.close(id) }
+        change(in: id) { $0.close(id) }
     }
 
     func closeFocused() {
         // in another window, such as settings, close that instead of a tab behind it
-        if let key = NSApp.keyWindow, let window, key !== window, key.styleMask.contains(.closable) {
+        if let key = NSApp.keyWindow, !screen.values.contains(where: { $0.window === key }),
+           key.styleMask.contains(.closable) {
             return key.performClose(nil)
         }
         // never close tabs nobody can see
-        if window?.isVisible == false { return }
+        if hidden != nil { return }
         let pane = layout.focusedPane
         if let tab = pane.active {
             close(tab)
@@ -234,7 +272,7 @@ final class AppModel {
            url.startAccessingSecurityScopedResource() {
             urls[tab.id] = url
             // the file moved: everything else matches tabs by path
-            if url.path != tab.path { layout.relocate(tab.id, to: url.path) }
+            if url.path != tab.path { windows.updateAll { $0.relocate(tab.id, to: url.path) } }
             return url
         }
         return URL(fileURLWithPath: tab.path)
@@ -243,16 +281,17 @@ final class AppModel {
     /// a replaced file is a new file on disk, so its bookmarks are made afresh.
     func refreshBookmarks(_ url: URL) {
         guard let bookmark = try? url.bookmarkData(options: .withSecurityScope) else { return }
-        change { $0.setBookmark(bookmark, forPath: url.path) }
+        capture()
+        windows.updateAll { $0.setBookmark(bookmark, forPath: url.path) }
+        settle()
         editLog { $0.setBookmark(bookmark, for: url.path) }
     }
 
     /// follows a renamed file in every tab showing it.
     func relocate(_ path: String, to url: URL) {
-        let tabs = layout.panes.flatMap(\.tabs).filter { $0.path == path }
-        for tab in tabs {
+        for tab in windows.tabs where tab.path == path {
             urls.removeValue(forKey: tab.id)?.stopAccessingSecurityScopedResource()
-            layout.relocate(tab.id, to: url.path)
+            windows.updateAll { $0.relocate(tab.id, to: url.path) }
         }
         editLog { $0.relocate(path, to: url.path, title: url.lastPathComponent) }
         refreshBookmarks(url)
@@ -277,19 +316,29 @@ final class AppModel {
 
     // MARK: - session
 
-    private func capture() {
-        var next = layout
-        for (id, viewer) in live { next.setView(viewer.capture(), for: id) }
-        if next != layout { layout = next }
+    func capture() {
+        var next = windows
+        for (id, viewer) in live {
+            let view = viewer.capture()
+            next.updateAll { $0.setView(view, for: id) }
+        }
+        // read here, as following every resize would redraw every view
+        for (id, screen) in screen {
+            if let window = screen.window, !window.styleMask.contains(.fullScreen) {
+                next.setFrame(NSStringFromRect(window.frame), for: id)
+            }
+        }
+        if next != windows { windows = next }
     }
 
     func save() {
         saveLog()
         capture()
-        guard layout != saved else { return }
+        pruneClosed()
+        guard windows != saved else { return }
         do {
-            try store.save(layout)
-            saved = layout
+            try store.save(windows)
+            saved = windows
         } catch {
             NSLog("carrel: session not saved: \(error.localizedDescription)")
         }

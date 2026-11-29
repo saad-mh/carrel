@@ -17,15 +17,16 @@ struct PaneView: View {
     @State private var drop: DropZone?
 
     var body: some View {
-        if let pane = model.layout.pane(paneID) {
+        if let window = model.windows.window(owning: paneID), let pane = model.pane(paneID) {
+            let layout = model.layout(of: window)
             VStack(spacing: 0) {
                 TabBar(model: model, pane: pane,
-                       focused: model.layout.focused == paneID && model.layout.panes.count > 1)
+                       focused: layout.focused == paneID && layout.panes.count > 1)
                     .onDrop(of: [.fileURL, .utf8PlainText], delegate: PaneDrop(
                         model: model, paneID: paneID, size: nil, zone: $drop))
                 Divider()
                 GeometryReader { proxy in
-                    content(pane)
+                    content(pane, closable: layout.panes.count > 1)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .overlay(alignment: drop?.alignment ?? .center) {
                             if let drop {
@@ -42,7 +43,7 @@ struct PaneView: View {
         }
     }
 
-    @ViewBuilder private func content(_ pane: Pane) -> some View {
+    @ViewBuilder private func content(_ pane: Pane, closable: Bool) -> some View {
         if let tab = pane.activeTab {
             // one live viewer per pane; the id swaps it when the tab changes
             ViewerHost(model: model, tab: tab)
@@ -55,14 +56,21 @@ struct PaneView: View {
                     model.focus(paneID)
                     model.choose()
                 }
-                if model.layout.panes.count > 1 {
-                    Button("Close Pane") { model.change { $0.removePane(paneID) } }
+                if closable {
+                    Button("Close Pane") { model.change(in: paneID) { $0.removePane(paneID) } }
                         .buttonStyle(.link)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
+    }
+}
+
+extension CarrelServices.Tab {
+    var name: String {
+        isHistory ? "History"
+            : web.map { view.title ?? $0.host() ?? "New Tab" } ?? URL(fileURLWithPath: path).lastPathComponent
     }
 }
 
@@ -75,13 +83,11 @@ private struct TabBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
                 ForEach(pane.tabs) { tab in
-                    let name = tab.isHistory ? "History"
-                        : tab.web.map { tab.view.title ?? $0.host() ?? "New Tab" }
-                        ?? URL(fileURLWithPath: tab.path).lastPathComponent
+                    let name = tab.name
                     let unsaved = model.unsavedFile(at: tab.path) != nil
                         || model.openNote(at: tab.path)?.problem != nil
                     HStack(spacing: 4) {
-                        Button(name) { model.change { $0.activate(tab.id) } }
+                        Button(name) { model.change(in: tab.id) { $0.activate(tab.id) } }
                             .accessibilityValue(unsaved ? "Unsaved changes" : "")
                             .accessibilityAddTraits(tab.id == pane.active ? .isSelected : [])
                         CloseButton(name: name, unsaved: unsaved) { model.close(tab.id) }
@@ -220,9 +226,9 @@ private struct PaneDrop: DropDelegate {
                   let tab = UUID(uuidString: String(text.dropFirst(Self.prefix.count))) else { return }
             Task { @MainActor in
                 if case .edge(let edge) = target {
-                    model.change { $0.move(tab, to: paneID, edge: edge) }
+                    model.move(tab, to: paneID, edge: edge)
                 } else {
-                    model.change { $0.move(tab, to: paneID) }
+                    model.move(tab, to: paneID)
                 }
             }
         }

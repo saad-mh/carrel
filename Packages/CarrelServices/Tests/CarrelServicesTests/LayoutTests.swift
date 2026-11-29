@@ -106,8 +106,14 @@ final class LayoutTests: XCTestCase {
 
         var l = layout("a")
         l.split(l.focused, edge: .right, with: Tab(path: "b", view: ViewState(page: 3, zoom: 1.5)))
-        try store.save(l)
-        XCTAssertEqual(store.load(), l)
+        let windows = Windows(l)
+        try store.save(windows)
+        XCTAssertEqual(store.load(), windows)
+
+        // a session from before there were several windows
+        let layoutJSON = String(decoding: try JSONEncoder().encode(l), as: UTF8.self)
+        try Data("{\"version\":1,\"layout\":\(layoutJSON)}".utf8).write(to: store.url)
+        XCTAssertEqual(store.load()?.open.map(\.layout), [l])
 
         try Data("not json".utf8).write(to: store.url)
         XCTAssertNil(store.load())

@@ -99,7 +99,7 @@ struct ViewerHost: View {
         .onDisappear {
             // the tab may already have a newer viewer in another pane
             if let viewer, model.live[tab.id] === viewer { model.live[tab.id] = nil }
-            if let history = (viewer as? WebViewer)?.history, model.layout.tab(tab.id) != nil {
+            if let history = (viewer as? WebViewer)?.history, model.windows.tab(tab.id) != nil {
                 model.history[tab.id] = history
             }
         }

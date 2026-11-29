@@ -261,7 +261,7 @@ final class WebViewer: NSObject, DocumentViewer, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url, ["http", "https"].contains(url.scheme), let model {
-            model.openWeb(url, in: model.layout.pane(containing: tab)?.id)
+            model.openWeb(url, in: model.pane(containing: tab))
         }
         return nil
     }
