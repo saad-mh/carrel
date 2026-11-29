@@ -19,6 +19,9 @@ add folders to the sidebar to browse them as trees. ⌘K finds a file by a few l
 ## web
 links in pdfs, word documents and markdown open in a web tab beside them. ⌘T opens a blank one, and words typed as an address are searched with duckduckgo. downloads are saved where you choose, and pages can be bookmarked to the sidebar. known ad and tracker hosts are blocked, which settings can turn off.
 
+## history
+⌘Y lists the files and pages opened in carrel, filtered by kind or a few letters. it stays on your mac. query strings are left out of addresses unless settings say otherwise, which can also turn history off or have it forget after 30 or 90 days.
+
 ## notes
 ⌘N starts a note, and ⌥space starts one from any app while carrel is running. both go in a `Notes` folder inside a folder you choose, or else the first one in the sidebar, named after their first line. notes save as you type. pasted images go to `assets` beside them.
 
