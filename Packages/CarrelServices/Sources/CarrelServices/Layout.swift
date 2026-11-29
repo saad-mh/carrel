@@ -44,6 +44,9 @@ public struct Tab: Codable, Equatable, Identifiable, Sendable {
         self.view = view
     }
 
+    public static let historyPath = "carrel:history"
+    public var isHistory: Bool { path == Self.historyPath }
+
     /// set when the tab is a web page: its path is then the address. file paths start with a slash.
     public var web: URL? {
         ["http://", "https://", "about:"].contains { path.lowercased().hasPrefix($0) } ? URL(string: path) : nil
