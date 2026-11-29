@@ -19,7 +19,8 @@ final class HistoryViewer: DocumentViewer {
 
     var query = ""
     var kinds: Set<HistoryKind> = []
-    var sort = HistorySort.recent
+    /// nil lists closed windows.
+    var sort: HistorySort? = .recent
     private(set) var searchRequests = 0
 
     init(tab: UUID, model: AppModel) {
@@ -45,24 +46,25 @@ private struct HistoryList: View {
     @FocusState private var searching: Bool
 
     var body: some View {
-        let entries = model.log.matching(viewer.kinds, query: viewer.query, sort: viewer.sort)
+        let entries = model.log.matching(viewer.kinds, query: viewer.query, sort: viewer.sort ?? .recent)
         VStack(spacing: 0) {
             VStack(spacing: 8) {
                 HStack {
-                    TextField("Search history", text: $viewer.query)
+                    TextField(viewer.sort == nil ? "Search closed windows" : "Search history", text: $viewer.query)
                         .textFieldStyle(.roundedBorder)
                         .focused($searching)
                     Picker("Sort", selection: $viewer.sort) {
-                        Text("Recent").tag(HistorySort.recent)
-                        Text("Most Opened").tag(HistorySort.most)
+                        Text("Recent").tag(HistorySort?.some(.recent))
+                        Text("Most Opened").tag(HistorySort?.some(.most))
+                        Text("Windows").tag(HistorySort?.none)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
                     Button("Clear All…") { model.confirmClearingLog() }
-                        .disabled(model.log.entries.isEmpty)
+                        .disabled(model.log.entries.isEmpty && model.windows.closed.isEmpty)
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
+                if viewer.sort != nil { ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(HistoryKind.allCases, id: \.self) { kind in
                             Toggle(isOn: Binding(
@@ -75,12 +77,14 @@ private struct HistoryList: View {
                             .toggleStyle(.button)
                         }
                     }
-                }
+                } }
             }
             .controlSize(.small)
             .padding(8)
             Divider()
-            if entries.isEmpty {
+            if viewer.sort == nil {
+                ClosedWindowList(model: model, query: viewer.query)
+            } else if entries.isEmpty {
                 Text(model.log.entries.isEmpty ? "Files and pages you open show up here." : "Nothing matches.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -110,6 +114,62 @@ private struct HistoryList: View {
         format.dateStyle = .full
         format.doesRelativeDateFormatting = true
         return format.string(from: day)
+    }
+}
+
+private struct ClosedWindowList: View {
+    let model: AppModel
+    let query: String
+
+    var body: some View {
+        let found = model.windows.closed.filter { closed in
+            query.allSatisfy(\.isWhitespace) || Self.tabs(closed).contains {
+                $0.name.localizedCaseInsensitiveContains(query) || $0.path.localizedCaseInsensitiveContains(query)
+            }
+        }
+        if found.isEmpty {
+            Text(model.windows.closed.isEmpty ? "Windows you close show up here, while history is on."
+                 : "Nothing matches.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            List(found) { closed in
+                let tabs = Self.tabs(closed)
+                Button { model.reopenWindow(closed.id) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "macwindow")
+                            .frame(width: 20)
+                            .accessibilityLabel("Window")
+                        VStack(alignment: .leading) {
+                            Text(tabs.map(\.name).joined(separator: ", "))
+                            Text(tabs.count == 1 ? "1 tab" : "\(tabs.count) tabs")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        Spacer()
+                        Text(closed.closed, format: .dateTime.day().month().hour().minute())
+                    }
+                    .font(.callout)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(tabs.map(\.path).joined(separator: "\n"))
+                .contextMenu {
+                    Button("Reopen Window") { model.reopenWindow(closed.id) }
+                    Divider()
+                    Button("Remove from History") {
+                        model.windows.forget(closed.id)
+                        model.save()
+                    }
+                }
+            }
+        }
+    }
+
+    private static func tabs(_ closed: ClosedWindow) -> [CarrelServices.Tab] {
+        closed.window.layout.panes.flatMap(\.tabs)
     }
 }
 
