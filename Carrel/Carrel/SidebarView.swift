@@ -24,6 +24,12 @@ struct SidebarView: View {
                     FileRow(model: model, url: item.url, name: item.url.lastPathComponent)
                 }
             } else {
+                Button { model.openHistory() } label: {
+                    Label("History", systemImage: "clock")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 if !vault.pins.isEmpty {
                     Section("Pins") {
                         ForEach(vault.pins, id: \.path) { pin in

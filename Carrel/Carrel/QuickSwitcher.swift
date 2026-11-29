@@ -44,7 +44,7 @@ struct QuickSwitcher: View {
         .onAppear { typing = true }
         .onExitCommand { dismiss() }
         .onChange(of: query, initial: true) {
-            let open = model.layout.panes.flatMap(\.tabs).filter { $0.web == nil }.map { URL(fileURLWithPath: $0.path) }
+            let open = model.layout.panes.flatMap(\.tabs).filter { $0.web == nil && !$0.isHistory }.map { URL(fileURLWithPath: $0.path) }
             results = model.vault.search(query, others: model.recents + open)
             selected = 0
         }

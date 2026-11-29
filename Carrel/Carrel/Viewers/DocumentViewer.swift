@@ -87,7 +87,9 @@ struct ViewerHost: View {
             if let viewer { viewer.body } else { Color.clear }
         }
         .onAppear {
-            let current = viewer ?? (tab.web != nil
+            let current = viewer ?? (tab.isHistory
+                ? HistoryViewer(tab: tab.id, model: model)
+                : tab.web != nil
                 ? WebViewer(tab: tab, model: model)
                 : Self.make(model.url(for: tab), state: tab.view, model: model))
             (current as? LinkSource)?.onLink = { [model, id = tab.id] in model.openLink($0, from: id) }

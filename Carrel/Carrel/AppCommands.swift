@@ -67,6 +67,9 @@ struct AppCommands: Commands {
                 .keyboardShortcut("f", modifiers: [.command, .option])
         }
         CommandGroup(before: .toolbar) {
+            Button("Show History") { model.openHistory() }
+                .keyboardShortcut("y")
+            Divider()
             Button("Zoom In") { model.focusedViewer?.zoom(.in) }
                 .keyboardShortcut("+")
             Button("Zoom Out") { model.focusedViewer?.zoom(.out) }
