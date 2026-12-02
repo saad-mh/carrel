@@ -12,7 +12,7 @@ carrel keeps your readings, slides, assignments and notes together in one window
 
 ## why carrel
 
-instead of five apps and a browser with fifty tabs, carrel puts a study session in one window.
+why open 10 different apps to read a pdf, a word doc, a powerpoint, a csv and a web page, when you can keep them all in one window? carrel is designed for students and researchers who want to focus on their work without distractions.
 
 ### features
 
@@ -76,7 +76,7 @@ each build raises the version by 0.0.1 from 1.0, counted locally in `Carrel/.bui
 
 ## credit
 
-inspired by [eleviewer](https://github.com/karefined-eng/eleviewer) by karefined-eng. carrel is a fresh implementation from its described behavior, not a port of its code.
+inspired by [eleviewer](https://github.com/karefined-eng/eleviewer) by karefined-eng. carrel is a fresh implementation from it, with native approach and minor new features.
 
 ## license
 
