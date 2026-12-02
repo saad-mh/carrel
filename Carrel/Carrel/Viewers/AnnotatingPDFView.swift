@@ -11,7 +11,7 @@ import PDFKit
 import SwiftUI
 
 enum Markup { case highlight, underline, strikethrough }
-enum Tool { case highlight, note, pen }
+enum Tool: String { case highlight, note, pen }
 
 /// a note held by the mouse. it is a click until it moves.
 struct NoteDrag {
@@ -38,6 +38,8 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         }
     }
     var onTool: (Tool?) -> Void = { _ in }
+    /// the colour new highlights take.
+    var shade = NoteColor.yellow
     var onLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
     private let links = LinkDelegate()
 
@@ -117,7 +119,7 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
                 rest.contents = old.contents
                 adding.append((rest, page))
             }
-            if !erasing { adding.append((quads(.highlight, .systemYellow, rects), page)) }
+            if !erasing { adding.append((quads(.highlight, shade.color, rects), page)) }
         }
         file.apply(removing: removing, adding: adding, name: erasing ? "Remove Highlight" : "Highlight")
     }
@@ -169,7 +171,7 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         let bounds = box.bounds.insetBy(dx: -width, dy: -width)
         let annotation = PDFAnnotation(bounds: bounds, forType: .ink, withProperties: nil)
         annotation.color = shade
-            ? NSColor.systemYellow.withAlphaComponent(PDFAnnotation.shadeAlpha) : .systemRed
+            ? self.shade.color.withAlphaComponent(PDFAnnotation.shadeAlpha) : .systemRed
         if shade { annotation.isShade = true }
         let border = PDFBorder()
         border.lineWidth = width
@@ -177,6 +179,29 @@ final class AnnotatingPDFView: PDFView, NSPopoverDelegate, PDFPageOverlayViewPro
         annotation.add(PDFFile.path(points.map { NSPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) },
                                     width: width))
         return annotation
+    }
+
+    // MARK: - revision
+
+    /// highlighted text and sticky notes, page by page and top to bottom.
+    func excerpts() -> [Revision.Excerpt] {
+        guard let document else { return [] }
+        return (0..<document.pageCount).compactMap { document.page(at: $0) }.flatMap { page in
+            page.annotations.sorted { $0.bounds.maxY > $1.bounds.maxY }.compactMap { mark in
+                let label = page.label ?? "\(document.index(for: page) + 1)"
+                switch mark.type {
+                case "Highlight":
+                    let words = lineRects(mark).compactMap { page.selection(for: $0)?.string }
+                        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+                    return words.isEmpty ? nil : Revision.Excerpt(page: label, quote: words.joined(separator: " "),
+                                                                  note: mark.contents)
+                case "Text":
+                    return mark.contents?.isEmpty == false ? Revision.Excerpt(page: label, note: mark.contents) : nil
+                default:
+                    return nil
+                }
+            }
+        }
     }
 
     // MARK: - notes

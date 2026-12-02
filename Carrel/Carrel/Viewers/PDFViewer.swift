@@ -32,9 +32,22 @@ final class PDFViewer: DocumentViewer, LinkSource {
     @ObservationIgnored private var observers: Set<AnyCancellable> = []
     @ObservationIgnored fileprivate lazy var outline = Self.entries(document.outlineRoot) ?? []
 
+    private static let toolKey = "lastAnnotationTool", shadeKey = "lastHighlightColor"
+
     fileprivate var tool: Tool? {
-        didSet { view.tool = tool }
+        didSet {
+            view.tool = tool
+            UserDefaults.standard.set(tool?.rawValue, forKey: Self.toolKey)
+        }
     }
+    fileprivate var shade: NoteColor {
+        didSet {
+            view.shade = shade
+            UserDefaults.standard.set(shade.rawValue, forKey: Self.shadeKey)
+        }
+    }
+    /// writes the marks into a new note.
+    var onExport: (String, [Revision.Excerpt]) -> Void = { _, _ in }
     fileprivate var showContents = false
     fileprivate var showFind = false
     fileprivate var query = ""
@@ -46,6 +59,9 @@ final class PDFViewer: DocumentViewer, LinkSource {
         self.file = file
         view = AnnotatingPDFView(file: file)
         pending = state
+        let defaults = UserDefaults.standard
+        shade = defaults.string(forKey: Self.shadeKey).flatMap(NoteColor.init) ?? .yellow
+        view.shade = shade
         view.autoScales = true
         view.onTool = { [weak self] in self?.tool = $0 }
         let document = file.document
@@ -60,6 +76,14 @@ final class PDFViewer: DocumentViewer, LinkSource {
         center.publisher(for: .PDFDocumentDidEndFind, object: document)
             .sink { [weak self] _ in MainActor.assumeIsolated { self?.highlight() } }
             .store(in: &observers)
+        // the toolbar comes back as it was left
+        if file.canAnnotate { tool = defaults.string(forKey: Self.toolKey).flatMap(Tool.init) }
+    }
+
+    func export() {
+        let excerpts = view.excerpts()
+        guard !excerpts.isEmpty else { return NSSound.beep() }
+        onExport(file.url.deletingPathExtension().lastPathComponent, excerpts)
     }
 
     var body: AnyView { AnyView(PDFReader(viewer: self)) }
@@ -219,12 +243,27 @@ private struct PDFReader: View {
                 Divider().frame(height: 14)
                 Group {
                     tool("highlighter", "Highlight", .highlight)
+                    Menu {
+                        ForEach(NoteColor.allCases, id: \.self) { option in
+                            Button { viewer.shade = option } label: {
+                                Label(option.rawValue, systemImage: viewer.shade == option ? "checkmark.circle.fill" : "circle.fill")
+                                    .foregroundStyle(Color(nsColor: option.color))
+                            }
+                        }
+                    } label: {
+                        Circle().fill(Color(nsColor: viewer.shade.color)).frame(width: 10, height: 10)
+                    }
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Highlight Color")
+                    .accessibilityLabel("Highlight Color")
                     button("underline", "Underline") { viewer.view.mark(.underline) }
                     button("strikethrough", "Strikethrough") { viewer.view.mark(.strikethrough) }
                     tool("note.text", "Add Note", .note)
                     tool("pencil.tip", "Draw", .pen)
                 }
                 .disabled(!viewer.file.canAnnotate)
+                button("square.and.arrow.up", "Export Highlights and Notes to a Note") { viewer.export() }
                 Spacer()
                 if viewer.showFind {
                     TextField("Find in document", text: $viewer.query)

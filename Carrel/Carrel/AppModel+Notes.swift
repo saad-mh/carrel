@@ -105,6 +105,18 @@ extension AppModel {
         }
     }
 
+    /// the marks of a pdf as a new note, opened for revising.
+    func exportMarks(title: String, _ excerpts: [Revision.Excerpt]) {
+        guard let url = createNote() else { return }
+        do {
+            try Revision.markdown(title: "Highlights from \(title)", excerpts).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            NSAlert(error: error).runModal()
+            return
+        }
+        open([url], recent: false)
+    }
+
     func newNote() {
         if let url = createNote() { open([url], recent: false) }
     }

@@ -111,8 +111,11 @@ struct ViewerHost: View {
         }
         let type = UTType(filenameExtension: url.pathExtension) ?? .data
         if type.conforms(to: .pdf) {
-            return model.pdf(url).map { PDFViewer(file: $0, state: state) }
-                ?? Notice("This PDF could not be opened.", url: url, state: state)
+            return model.pdf(url).map { file in
+                let viewer = PDFViewer(file: file, state: state)
+                viewer.onExport = { [weak model] in model?.exportMarks(title: $0, $1) }
+                return viewer
+            } ?? Notice("This PDF could not be opened.", url: url, state: state)
         }
         if type.conforms(to: .image) {
             return ImageViewer(url: url, state: state)

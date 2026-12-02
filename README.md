@@ -3,7 +3,7 @@
 a quiet study workspace for macos. pdfs, word, powerpoint, excel, markdown, notes and web pages, side by side in one window. free, offline, open source.
 
 ## status
-reading works: pdfs, word documents, spreadsheets, presentations, images, text and web pages in up to four panes, with tabs and session restore. pdfs can be highlighted, underlined, struck through, noted and drawn on. markdown and plain text can be edited, and markdown opens formatted, with ⇧⌘E to switch to its source. built to [this plan](docs/plan.md).
+reading works: pdfs, word documents, spreadsheets, presentations, images, text and web pages in up to four panes, with tabs and session restore. pdfs can be highlighted in five colors, underlined, struck through, noted and drawn on, and their highlights and notes exported to a markdown note for revision. markdown and plain text can be edited, and markdown opens formatted, with ⇧⌘E to switch to its source. built to [this plan](docs/plan.md).
 
 saving writes annotations into the pdf. carrel keeps a hidden copy of the original, which the file menu can restore, show or delete.
 

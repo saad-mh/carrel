@@ -118,6 +118,9 @@ struct AppCommands: Commands {
                 .keyboardShortcut("n", modifiers: [.command, .control])
             Button("Draw") { arm(.pen) }
                 .keyboardShortcut("p", modifiers: [.command, .control])
+            Divider()
+            Button("Export Highlights and Notes…") { pdf?.export() }
+                .disabled(pdf == nil)
         }
         CommandMenu("Speech") {
             // the same key starts and stops
